@@ -18,16 +18,16 @@ iTimeTable 是一款开源 Android 课表应用。课程安排、周数、教室
 ## 预览
 
 <table><tr>
-<td><img src="docs/screenshots/schedule.png" alt="清楚掌握一周课程"></td>
-<td><img src="docs/screenshots/editor.png" alt="轻松创建和编辑课程"></td>
-<td><img src="docs/screenshots/weeks.png" alt="灵活安排上课周次"></td>
+<td><img src="docs/previews/01-week.png" alt="清楚掌握一周课程"></td>
+<td><img src="docs/previews/02-create.png" alt="轻松创建和编辑课程"></td>
+<td><img src="docs/previews/03-weeks.png" alt="灵活安排上课周次"></td>
 </tr><tr>
-<td><img src="docs/screenshots/appearance.png" alt="设置课表外观"></td>
-<td><img src="docs/screenshots/theme.png" alt="浅色与深色主题"></td>
-<td><img src="docs/screenshots/schedule-dark.png" alt="课表默认保存在本机"></td>
+<td><img src="docs/previews/04-style.png" alt="设置课表外观"></td>
+<td><img src="docs/previews/05-theme.png" alt="浅色与深色主题"></td>
+<td><img src="docs/previews/06-local.png" alt="课表默认保存在本机"></td>
 </tr></table>
 
-预览使用合成示例课程和应用真实截图。[查看原始界面](docs/screenshots/)。当前提供 Android 版本。
+预览使用合成示例课程和应用真实截图；宣传排版可通过 `scripts/render-previews.py` 重新生成。[查看原始界面](docs/screenshots/)。当前提供 Android 版本。
 
 ## 下载
 

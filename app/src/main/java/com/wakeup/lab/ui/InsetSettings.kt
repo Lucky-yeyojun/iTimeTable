@@ -103,7 +103,7 @@ internal fun MainActivity.insetPage(
         },
     )
     val scroll =
-        ScrollView(this).apply {
+        InsetScrollView(this).apply {
             tag = "page_scroll"
             isFillViewport = true
             isVerticalScrollBarEnabled = false

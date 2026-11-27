@@ -8,7 +8,7 @@ iTimeTable is an open-source Android timetable built with Kotlin and native View
 
 **[Download the Android APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)** · [Screenshots](docs/screenshots/) · [Build](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md)
 
-<img src="docs/screenshots/schedule.png" alt="iTimeTable app previews">
+<img src="docs/social-preview.png" alt="iTimeTable app previews">
 
 ## Features
 

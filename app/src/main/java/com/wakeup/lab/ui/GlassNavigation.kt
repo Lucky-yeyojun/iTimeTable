@@ -33,183 +33,6 @@ internal val glassTabs =
         GlassTab("设置", "全局设置导航", "settings", R.drawable.ic_outline_settings_24),
     )
 
-internal class GlassTabBar(val owner: MainActivity) :
-    GlassPanel(owner, owner.glassScene, 28), Choreographer.FrameCallback {
-    private val cells = mutableListOf<LinearLayout>()
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var selected = 0
-    private var position = 0f
-    private var target = 0f
-    private var velocity = 0f
-    private var previousFrame = 0L
-    private var running = false
-    private var dragging = false
-    private var downX = 0f
-    private var downY = 0f
-    val visualPosition: Float
-        get() = position
-
-    init {
-        tag = "liquid_navigation"
-        val row =
-            owner.row().apply { setPadding(owner.dp(4), owner.dp(4), owner.dp(4), owner.dp(4)) }
-        glassTabs.forEachIndexed { index, tab ->
-            val cell =
-                owner.column().apply {
-                    gravity = Gravity.CENTER
-                    contentDescription = owner.tr(tab.description)
-                    isFocusable = true
-                    setOnClickListener {
-                        select(index)
-                        owner.openGlassTab(tab.destination)
-                    }
-                }
-            cell.addView(
-                ImageView(owner).apply { setImageResource(tab.icon) },
-                LinearLayout.LayoutParams(owner.dp(21), owner.dp(21)),
-            )
-            cell.addView(
-                owner.text(owner.tr(tab.label), 10f).apply {
-                    gravity = Gravity.CENTER
-                    includeFontPadding = false
-                    setPadding(0, owner.dp(2), 0, 0)
-                }
-            )
-            cells.add(cell)
-            row.addView(cell, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        addView(row, LayoutParams(-1, -1))
-        onToneChanged = { updateInk() }
-        updateInk()
-    }
-
-    fun select(index: Int, animate: Boolean = true) {
-        if (index != selected) selectionTick()
-        selected = index
-        target = index.toFloat()
-        cells.forEachIndexed { i, view -> view.isSelected = i == index }
-        updateInk()
-        if (!animate || scene.reducedMotion) {
-            stopSpring()
-            position = index.toFloat()
-            invalidate()
-        } else startSpring()
-    }
-
-    private fun startSpring() {
-        if (!running) {
-            running = true
-            previousFrame = 0L
-            Choreographer.getInstance().postFrameCallback(this)
-        }
-    }
-
-    private fun updateInk() {
-        cells.forEachIndexed { i, cell ->
-            val color =
-                if (i == if (dragging) position.roundToInt().coerceIn(0, 3) else selected) {
-                    if (isDark) 0xfff5f7fc.toInt() else 0xff15191f.toInt()
-                } else if (isDark) 0xffe1e5f2.toInt() else 0xff46536b.toInt()
-            (cell.getChildAt(0) as ImageView).setColorFilter(color)
-            (cell.getChildAt(1) as TextView).apply {
-                setTextColor(color)
-                setTypeface(null, if (i == selected) Typeface.BOLD else Typeface.NORMAL)
-            }
-        }
-    }
-
-    override fun drawSelection(canvas: Canvas) {
-        val inset = owner.dp(4).toFloat()
-        val cellWidth = (width - inset * 2) / glassTabs.size
-        val stretch = if (scene.reducedMotion) 0f else (abs(velocity) * .003f).coerceAtMost(.13f)
-        val cx = inset + (position + .5f) * cellWidth
-        val halfWidth = cellWidth * (.5f + stretch) - owner.dp(1)
-        fill.color = if (isDark) 0x456c778a else 0x25242d3b
-        val bounds = RectF(cx - halfWidth, inset, cx + halfWidth, height - inset)
-        canvas.drawRoundRect(bounds, bounds.height() / 2, bounds.height() / 2, fill)
-    }
-
-    override fun doFrame(frameTimeNanos: Long) {
-        if (!running) return
-        val dt =
-            if (previousFrame == 0L) .016f
-            else ((frameTimeNanos - previousFrame) / 1_000_000_000f).coerceIn(.001f, .032f)
-        previousFrame = frameTimeNanos
-        val acceleration =
-            (target - position) * (if (dragging) 410f else 250f) -
-                velocity * (if (dragging) 30f else 22f)
-        velocity += acceleration * dt
-        position += velocity * dt
-        if (dragging) updateInk()
-        invalidate()
-        if (!dragging && abs(selected - position) < .001f && abs(velocity) < .01f) {
-            position = selected.toFloat()
-            stopSpring()
-        } else Choreographer.getInstance().postFrameCallback(this)
-    }
-
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                dragging = false
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val slop = ViewConfiguration.get(context).scaledTouchSlop
-                if (abs(event.x - downX) > slop && abs(event.x - downX) > abs(event.y - downY)) {
-                    dragging = true
-                    parent.requestDisallowInterceptTouchEvent(true)
-                    startSpring()
-                    return true
-                }
-            }
-        }
-        return dragging
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!dragging) return super.onTouchEvent(event)
-        val candidate =
-            ((event.x - owner.dp(4)) / ((width - owner.dp(8)) / 4f) - .5f).coerceIn(0f, 3f)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                if (!scene.reducedMotion) {
-                    val before = target.roundToInt()
-                    target = candidate
-                    if (before != target.roundToInt()) selectionTick()
-                    startSpring()
-                }
-            }
-            MotionEvent.ACTION_UP -> {
-                dragging = false
-                val index = candidate.roundToInt()
-                select(index)
-                owner.openGlassTab(glassTabs[index].destination)
-                parent.requestDisallowInterceptTouchEvent(false)
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                select(selected)
-                parent.requestDisallowInterceptTouchEvent(false)
-            }
-        }
-        return true
-    }
-
-    private fun stopSpring() {
-        running = false
-        previousFrame = 0L
-        velocity = 0f
-        Choreographer.getInstance().removeFrameCallback(this)
-    }
-
-    override fun onDetachedFromWindow() {
-        stopSpring()
-        super.onDetachedFromWindow()
-    }
-}
-
 internal fun MainActivity.glassEnabled() = data.settings["liquidGlass"] != "false"
 
 internal fun MainActivity.openGlassTab(destination: String) {
@@ -306,7 +129,7 @@ internal fun MainActivity.updateGlassDock() {
         scene.dock.addView(
             scene.tabs,
             FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
-                setMargins(dp(16), 0, dp(84), dp(16))
+                setMargins(dp(16), 0, dp(84), dp(12))
             },
         )
         val add = GlassPanel(this, scene, 28)
@@ -325,7 +148,7 @@ internal fun MainActivity.updateGlassDock() {
             add,
             FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
                 rightMargin = dp(16)
-                bottomMargin = dp(16)
+                bottomMargin = dp(12)
             },
         )
     }

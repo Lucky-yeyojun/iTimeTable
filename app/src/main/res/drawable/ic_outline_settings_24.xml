@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Independently drawn for iTimeTable. SPDX-License-Identifier: Apache-2.0 -->
+<!-- Independently drawn symmetric eight-tooth gear. SPDX-License-Identifier: Apache-2.0 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M9 3 H15 L16 6 L19 7 L22 10 L20 13 L20 17 L17 19 L14 18 L12 22 L9 19 L5 19 L3 15 L5 12 L3 9 L6 6 L9 6 Z" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
-    <path android:pathData="M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<path android:pathData="M12.000,3.800 L13.951,2.192 L15.827,2.761 L16.556,5.182 L17.798,6.202 L20.315,6.444 L21.239,8.173 L20.042,10.400 L20.200,12.000 L21.808,13.951 L21.239,15.827 L18.818,16.556 L17.798,17.798 L17.556,20.315 L15.827,21.239 L13.600,20.042 L12.000,20.200 L10.049,21.808 L8.173,21.239 L7.444,18.818 L6.202,17.798 L3.685,17.556 L2.761,15.827 L3.958,13.600 L3.800,12.000 L2.192,10.049 L2.761,8.173 L5.182,7.444 L6.202,6.202 L6.444,3.685 L8.173,2.761 L10.400,3.958 Z" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineJoin="round"/>
+<path android:pathData="M8.6,12 A3.4,3.4 0,1 0,15.4,12 A3.4,3.4 0,1 0,8.6,12" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.5"/>
 </vector>

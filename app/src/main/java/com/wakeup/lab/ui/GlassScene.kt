@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
@@ -22,7 +23,9 @@ internal class GlassScene(context: Context, val content: LinearLayout) : FrameLa
     private val sourcePosition = IntArray(2)
     private val panelPosition = IntArray(2)
     private val renderer: GlassRenderer? =
-        if (Build.VERSION.SDK_INT >= 33) runCatching { AgslGlassRenderer() }.getOrNull() else null
+        if (Build.VERSION.SDK_INT >= 33) runCatching { AgslGlassRenderer() }.getOrNull()
+        else if (Build.VERSION.SDK_INT >= 31) FrostedGlassRenderer() else null
+    private var backdropDirty = true
     var effectsEnabled = true
     var reducedTransparency = false
     var reducedMotion = false
@@ -59,19 +62,30 @@ internal class GlassScene(context: Context, val content: LinearLayout) : FrameLa
         chrome.removeAllViews()
         dock.visibility = View.GONE
         sampledAt = -1000L
+        backdropDirty = true
+    }
+
+    override fun onDescendantInvalidated(child: View, target: View) {
+        if (child === content) backdropDirty = true
+        super.onDescendantInvalidated(child, target)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
         if (content.width > 0 && content.height > 0) {
-            if (effectsEnabled && canvas.isHardwareAccelerated) renderer?.record(content)
-            // A tiny, infrequent CPU sample is for contrast only. The optical backdrop stays on
-            // GPU.
+            if (effectsEnabled && canvas.isHardwareAccelerated && backdropDirty) {
+                // drawChild reuses Android's hardware display list. Calling content.draw()
+                // directly walks the page again instead of sharing the normal render pass.
+                renderer?.record(content) { recorded -> drawChild(recorded, content, drawingTime) }
+                backdropDirty = false
+            }
+            // Sample just the wallpaper for contrast. Drawing the entire View tree to a CPU
+            // bitmap during every scroll was expensive on physical devices.
             val now = SystemClock.uptimeMillis()
-            if (now - sampledAt >= 240L) {
+            if (now - sampledAt >= 500L) {
                 sampler.eraseColor(context.pageColor())
                 sampleCanvas.save()
                 sampleCanvas.scale(48f / content.width, 80f / content.height)
-                content.draw(sampleCanvas)
+                content.background?.draw(sampleCanvas)
                 sampleCanvas.restore()
                 sampledAt = now
                 onSystemBarBackdrop?.invoke(stripLuminance(1), stripLuminance(78))
@@ -108,6 +122,15 @@ internal class GlassScene(context: Context, val content: LinearLayout) : FrameLa
         )
     }
 
+    fun drawDockLens(panel: GlassPanel, canvas: Canvas, bounds: RectF, velocity: Float): Boolean {
+        if (renderer == null || !canvas.isHardwareAccelerated) return false
+        content.getLocationOnScreen(sourcePosition)
+        panel.getLocationOnScreen(panelPosition)
+        return renderer.drawLens(canvas, panel, bounds,
+            (panelPosition[0] - sourcePosition[0]).toFloat(),
+            (panelPosition[1] - sourcePosition[1]).toFloat(), velocity)
+    }
+
     fun luminance(panel: View): Float {
         if (content.width == 0 || content.height == 0) return if (context.darkTheme()) .1f else .9f
         content.getLocationOnScreen(sourcePosition)
@@ -138,7 +161,7 @@ internal class GlassScene(context: Context, val content: LinearLayout) : FrameLa
 internal interface GlassRenderer {
     val name: String
 
-    fun record(content: View)
+    fun record(content: View, drawContent: (Canvas) -> Unit)
 
     fun draw(
         canvas: Canvas,
@@ -149,4 +172,6 @@ internal interface GlassRenderer {
     ): Boolean
 
     fun release()
+
+    fun drawLens(canvas: Canvas, panel: GlassPanel, bounds: RectF, x: Float, y: Float, velocity: Float): Boolean = false
 }

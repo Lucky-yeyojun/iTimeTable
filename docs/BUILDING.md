@@ -30,3 +30,7 @@ Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.a
 ## 目录
 
 `app/src/main` 为应用；`app/src/test` 为 JVM 测试；`app/src/androidTest` 为设备测试；`tests/fixtures` 为合成兼容样本；`docs/screenshots` 与 `docs/previews` 为公开素材。仓库没有反编译工具、分析目录、原 APK、构建缓存或私钥。
+
+## 界面实现
+
+悬浮导航使用 Jetpack Compose（BOM 2024.12.01），Compose 编译器与 Kotlin 同为 2.0.21。其余页面通过 ComposeView 与已有 View 界面共存。背景由独立 RenderNode 记录，不包含导航自身；Android 13+ 的 AGSL 透镜只改变背景像素，文字与图标单独绘制。

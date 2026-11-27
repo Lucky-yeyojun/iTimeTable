@@ -53,16 +53,7 @@ class ScheduleView(
     private val header = context.dp(50)
     private val rowHeight: Int = context.dp(style.itemHeight + 2)
     internal val scroll =
-        object : ScrollView(context) {
-            // Floating chrome uses both top and bottom padding. Android's touch gate
-            // must include both insets even when the grid alone is shorter than the view.
-            override fun canScrollVertically(direction: Int): Boolean {
-                if (childCount == 0) return false
-                val range =
-                    (getChildAt(0).height + paddingTop + paddingBottom - height).coerceAtLeast(0)
-                return if (direction < 0) scrollY > 0 else direction > 0 && scrollY < range
-            }
-        }
+        InsetScrollView(context)
 
     private val grid = FrameLayout(context)
     private val columns = mutableListOf<FrameLayout>()
@@ -158,7 +149,11 @@ class ScheduleView(
             }
             true
         }
-        grid.post { buildGrid() }
+        // A posted callback can run before the first layout on physical devices. In that
+        // case width was zero and the grid was never built. Also rebuild after rotation.
+        grid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right > left && (builtWidth == 0 || right - left != oldRight - oldLeft)) buildGrid()
+        }
     }
 
     private fun buildGrid() {
@@ -319,30 +314,54 @@ class ScheduleView(
             if (interactionEnabled) {
                 var x = 0f
                 var y = 0f
+                var handled = false
+                var cancelled = false
+                var hadSelection = false
+                val longPress = Runnable {
+                    if (!cancelled && !handled && !hadSelection) {
+                        val node = (y / rowHeight).toInt() + 1
+                        if (node in 1..rows && !GridSelectionRules.occupied(day, node, sessions.map { it.second })) {
+                            creation = GridSelection(day, node, node)
+                            showCreation(true)
+                            column.selectionTick()
+                            handled = true
+                        }
+                    }
+                }
                 column.setOnTouchListener { _, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             x = event.x
                             y = event.y
+                            handled = false
+                            cancelled = false
+                            hadSelection = creation != null
+                            column.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                         }
-                        MotionEvent.ACTION_UP ->
-                            if (
-                                abs(event.x - x) < context.dp(10) &&
-                                    abs(event.y - y) < context.dp(10)
-                            ) {
-                                val node = (event.y / rowHeight).toInt() + 1
-                                if (
-                                    node in 1..rows &&
-                                        !GridSelectionRules.occupied(
-                                            day,
-                                            node,
-                                            sessions.map { it.second },
-                                        )
-                                ) {
-                                    creation = GridSelection(day, node, node)
-                                    showCreation(true)
-                                } else clearCreation()
+                        MotionEvent.ACTION_MOVE -> {
+                            if (abs(event.x - x) > ViewConfiguration.get(context).scaledTouchSlop ||
+                                abs(event.y - y) > ViewConfiguration.get(context).scaledTouchSlop) {
+                                cancelled = true
+                                column.removeCallbacks(longPress)
                             }
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            column.removeCallbacks(longPress)
+                            if (!handled && !cancelled) {
+                                if (hadSelection) clearCreation()
+                                else {
+                                    val node = (y / rowHeight).toInt() + 1
+                                    if (node in 1..rows && !GridSelectionRules.occupied(day, node, sessions.map { it.second })) {
+                                        creation = GridSelection(day, node, node)
+                                        showCreation(true)
+                                    } else clearCreation()
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            cancelled = true
+                            column.removeCallbacks(longPress)
+                        }
                     }
                     true
                 }
@@ -452,7 +471,7 @@ class ScheduleView(
         updateExtent()
         if (sessions.isEmpty()) {
             val empty = context.column().apply { gravity = android.view.Gravity.CENTER }
-            if (data.settings["showEmpty"] != "false")
+            if (data.settings["showEmpty"] == "true")
                 empty.addView(
                     ImageView(context).apply {
                         setImageResource(R.drawable.ic_schedule_empty)
@@ -501,7 +520,7 @@ class ScheduleView(
         val hw = context.dp(18)
         val gap = context.dp(3)
         val wasVisible = plus.visibility == VISIBLE
-        val w = cellWidth.toInt() - context.dp(2) - if (index == days.lastIndex) hw + gap else 0
+        val w = cellWidth.toInt() - context.dp(2)
         plus.layoutParams.width = w
         plus.layoutParams.height = value.span * rowHeight - context.dp(2)
         plus.requestLayout()
@@ -527,7 +546,7 @@ class ScheduleView(
             }
         }
         move(plus, x, y)
-        move(handle, x + w + gap, y + (value.span * rowHeight - handleHeight) / 2f)
+        move(handle, if (index == days.lastIndex) x - hw - gap else x + w + gap, y + (value.span * rowHeight - handleHeight) / 2f)
         plus.contentDescription =
             "创建选中课程 周${Rules.dayNames[value.day-1]} 第${value.start}至${value.end}节"
         handle.contentDescription =

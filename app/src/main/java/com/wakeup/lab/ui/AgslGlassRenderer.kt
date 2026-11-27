@@ -5,7 +5,7 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import java.util.WeakHashMap
 
-/** Native Views implementation; no Compose dependency or full-window bitmap readback. */
+/** Shared GPU backdrop for View surfaces and the Compose navigation lens. */
 @RequiresApi(33)
 internal class AgslGlassRenderer : GlassRenderer {
     override val name = "agsl-refraction"
@@ -14,15 +14,19 @@ internal class AgslGlassRenderer : GlassRenderer {
     private class Layer {
         val node = RenderNode("iTimeTable liquid glass")
         val shader = RuntimeShader(SOURCE)
+        var blurRadius = -1f
+        var blur: RenderEffect? = null
     }
 
     private val layers = WeakHashMap<GlassPanel, Layer>()
+    private val lenses = WeakHashMap<GlassPanel, Layer>()
+    
 
-    override fun record(content: View) {
+    override fun record(content: View, drawContent: (Canvas) -> Unit) {
         scene.setPosition(0, 0, content.width, content.height)
         val canvas = scene.beginRecording()
         try {
-            content.draw(canvas)
+            drawContent(canvas)
         } finally {
             scene.endRecording()
         }
@@ -61,18 +65,18 @@ internal class AgslGlassRenderer : GlassRenderer {
             setFloatUniform("press", panel.press)
             setFloatUniform("light", panel.lightX, panel.lightY)
             setFloatUniform("bend", panel.refractionStrength)
+            setFloatUniform("droplet", 0f)
         }
         // Rebind after changing uniforms: RenderEffect snapshots the shader state.
-        val blur =
-            RenderEffect.createBlurEffect(
-                d * if (reducedTransparency || substantial) 10f else 3.2f,
-                d * if (reducedTransparency || substantial) 10f else 3.2f,
-                Shader.TileMode.CLAMP,
-            )
+        val radius = d * if (reducedTransparency || substantial) 10f else 3.2f
+        if (layer.blurRadius != radius) {
+            layer.blurRadius = radius
+            layer.blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+        }
         layer.node.setRenderEffect(
             RenderEffect.createChainEffect(
                 RenderEffect.createRuntimeShaderEffect(layer.shader, "backdrop"),
-                blur,
+                layer.blur!!,
             )
         )
         canvas.drawRenderNode(layer.node)
@@ -82,7 +86,40 @@ internal class AgslGlassRenderer : GlassRenderer {
     override fun release() {
         layers.values.forEach { it.node.discardDisplayList() }
         layers.clear()
+        lenses.values.forEach { it.node.discardDisplayList() }
+        lenses.clear()
         scene.discardDisplayList()
+    }
+
+    override fun drawLens(canvas: Canvas, panel: GlassPanel, bounds: RectF, x: Float, y: Float, velocity: Float): Boolean {
+        if (!scene.hasDisplayList()) return false
+        val layer = lenses.getOrPut(panel) { Layer() }
+        val w = kotlin.math.ceil(bounds.width()).toInt()
+        val h = kotlin.math.ceil(bounds.height()).toInt()
+        val d = panel.resources.displayMetrics.density
+        layer.node.setPosition(0, 0, w, h)
+        val recording = layer.node.beginRecording()
+        recording.translate(-x - bounds.left, -y - bounds.top)
+        recording.drawRenderNode(scene)
+        layer.node.endRecording()
+        layer.shader.apply {
+            setFloatUniform("size", w.toFloat(), h.toFloat())
+            setFloatUniform("radius", h / 2f)
+            setFloatUniform("density", d)
+            setFloatUniform("dark", if (panel.isDark) 1f else 0f)
+            setFloatUniform("opaque", 0f)
+            setFloatUniform("press", 0f)
+            setFloatUniform("light", -.65f + velocity.coerceIn(-10f, 10f) * .025f, -.85f)
+            setFloatUniform("bend", 1f)
+            setFloatUniform("droplet", 1f)
+        }
+        layer.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(layer.shader, "backdrop"))
+        val save = canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(bounds, bounds.height() / 2, bounds.height() / 2, Path.Direction.CW) })
+        canvas.translate(bounds.left, bounds.top)
+        canvas.drawRenderNode(layer.node)
+        canvas.restoreToCount(save)
+        return true
     }
 
     companion object {
@@ -98,6 +135,7 @@ internal class AgslGlassRenderer : GlassRenderer {
             uniform float press;
             uniform float2 light;
             uniform float bend;
+            uniform float droplet;
 
             half4 main(float2 p) {
                 float2 c = p - size * 0.5;
@@ -111,15 +149,16 @@ internal class AgslGlassRenderer : GlassRenderer {
                 float edge = pow(clamp(1.0 - depth / (12.0 * density), 0.0, 1.0), 2.0);
                 float optics = (1.0 - opaque) * bend;
                 float2 lens = -normal * edge * density * (8.0 + press * 3.0) * optics;
-                lens -= c * 0.018 * (1.0 - edge) * optics;
+                lens -= c * mix(0.018, 0.04762, droplet) * (1.0 - edge) * optics;
                 float2 uv = clamp(p + lens, float2(1.0), size - 1.0);
-                float2 prism = normal * edge * density * 0.65 * optics;
+                float2 prism = normal * edge * density * mix(0.65, 1.05, droplet) * optics;
                 half4 base = backdrop.eval(uv);
                 base.r = backdrop.eval(clamp(uv + prism, float2(1.0), size - 1.0)).r;
                 base.b = backdrop.eval(clamp(uv - prism, float2(1.0), size - 1.0)).b;
                 half3 tint = mix(half3(0.99, 0.995, 1.0), half3(0.055, 0.065, 0.095), dark);
-                float coat = mix(0.23 + dark * 0.10, 0.94, opaque);
+                float coat = mix(mix(0.23 + dark * 0.10, 0.08 + dark * 0.04, droplet), 0.94, opaque);
                 half3 color = mix(base.rgb, tint, half(coat));
+                color *= half(1.0 - droplet * 0.065);
                 float specular = pow(max(dot(normal, normalize(light + 0.001)), 0.0), 5.0);
                 float rim = exp(-depth / (1.4 * density));
                 color += half3(0.77, 0.87, 1.0) * half(rim * (0.14 + specular * 0.35));

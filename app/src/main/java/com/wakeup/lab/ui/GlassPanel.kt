@@ -32,6 +32,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         }
 
     var adaptsToBackdrop = true
+    var clipsContentToShape = true
     var onToneChanged: ((Boolean) -> Unit)? = null
     private var reportedTone: Boolean? = null
     private val rect = RectF()
@@ -76,7 +77,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         val save = canvas.save()
         canvas.clipPath(clip)
         if (!scene.drawBackdrop(this, canvas)) {
-            val alpha = if (scene.reducedTransparency) 248 else 224
+            val alpha = if (scene.reducedTransparency) 248 else 191
             paint.color =
                 if (isDark) Color.argb(alpha, 26, 30, 43) else Color.argb(alpha, 246, 249, 255)
             canvas.drawRoundRect(rect, radius, radius, paint)
@@ -109,6 +110,10 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
     protected open fun drawSelection(canvas: Canvas) {}
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (!clipsContentToShape) {
+            super.dispatchDraw(canvas)
+            return
+        }
         val save = canvas.save()
         canvas.clipPath(clip)
         super.dispatchDraw(canvas)

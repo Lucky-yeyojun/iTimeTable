@@ -87,7 +87,7 @@ internal fun MainActivity.showGeneralSettings() {
     body.toggle("课表下方增加留白区域", prefs["bottomSpace"] == "true", "可将底部课程滑动至屏幕中间") {
         setOption("bottomSpace", it.toString())
     }
-    body.toggle("显示空视图图片", prefs["showEmpty"] != "false") { setOption("showEmpty", it.toString()) }
+    body.toggle("显示空视图图片", prefs["showEmpty"] == "true") { setOption("showEmpty", it.toString()) }
     body.toggle("提示时间表配置错误", prefs["timeWarnings"] != "false") {
         setOption("timeWarnings", it.toString())
     }

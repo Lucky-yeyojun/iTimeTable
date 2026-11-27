@@ -27,9 +27,12 @@ class GestureAcceptanceTest {
 
     private var tableId = 0L
     private var previous = emptyMap<String, String>()
+    private var idleTimeout = 0L
 
     @Before
     fun setup() = runBlocking {
+        idleTimeout = Configurator.getInstance().waitForIdleTimeout
+        Configurator.getInstance().waitForIdleTimeout = 300
         repo.initialize()
         previous = repo.settings()
         for ((k, v) in
@@ -57,13 +60,15 @@ class GestureAcceptanceTest {
 
     @After
     fun cleanup() = runBlocking {
+        Configurator.getInstance().waitForIdleTimeout = idleTimeout
         repo.dao.deleteTable(tableId)
         for (k in listOf("currentTable", "liquidGlass", "reduceMotion", "theme")) previous[k]?.let {
             repo.setting(k, it)
         } ?: repo.removeSetting(k)
     }
 
-    private fun home() {
+    private fun home(scenario: ActivityScenario<MainActivity>) {
+        scenario.onActivity { if (it.screen != "schedule") it.openGlassTab("schedule") }
         assertTrue(device.wait(Until.hasObject(By.desc("课表导航")), 15000))
         SystemClock.sleep(400)
     }
@@ -90,18 +95,22 @@ class GestureAcceptanceTest {
     }
 
     @Test
-    fun blankSelectionMovesCancelsAndTapPrefillsOnePeriod() {
+    fun blankSelectionCancelsOnSecondTapAndPrefillsOnePeriod() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             select(s, 6)
             shot("01-grid-selection")
-            select(s, 7)
+            val point = device.findObject(By.descContains("创建选中课程")).visibleBounds
+            var rowHeight = 0
+            s.onActivity { rowHeight = it.dp(it.data.style.itemHeight + 2) }
+            device.click(point.centerX(), point.centerY() + rowHeight)
+            assertNull(device.findObject(By.descContains("创建选中课程")))
             s.onActivity {
-                assertEquals(
-                    GridSelection(3, 7, 7),
+                assertNull(
                     it.root.findViewWithTag<ScheduleView>("schedule_view").creation,
                 )
             }
+            select(s, 7)
             device.findObject(By.descContains("上方边界课程")).click()
             assertNull(device.findObject(By.descContains("创建选中课程")))
             device.pressBack()
@@ -120,9 +129,55 @@ class GestureAcceptanceTest {
     }
 
     @Test
+    fun sundayLongPressKeepsFullWidthAndPlacesHandleOnLeft() {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            home(s)
+            val point = Point()
+            var expectedWidth = 0
+            s.onActivity { a ->
+                val c = a.root.findViewWithTag<FrameLayout>("day_column_7")
+                val p = IntArray(2)
+                c.getLocationOnScreen(p)
+                point.set(p[0] + c.width / 2, p[1] + a.dp(a.data.style.itemHeight + 2) * 3 / 2)
+                expectedWidth = c.width - a.dp(2)
+            }
+            device.swipe(point.x, point.y, point.x, point.y, 65)
+            val box = device.wait(Until.findObject(By.descContains("创建选中课程")), 5000).visibleBounds
+            val handle = device.findObject(By.descContains("拖拽课程跨度")).visibleBounds
+            assertEquals(expectedWidth, box.width())
+            assertTrue("Rightmost handle should sit on the left", handle.right < box.left)
+            shot("11-sunday-handle")
+            device.findObject(By.descContains("创建选中课程")).click()
+            s.onActivity { assertEquals(7, it.draft.meetings.first().day) }
+        }
+    }
+
+    @Test
+    fun settingsAndImportScrollWithFloatingInsets() {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            home(s)
+            for (destination in listOf("settings", "import")) {
+                s.onActivity { it.openGlassTab(destination) }
+                SystemClock.sleep(600)
+                var before = 0
+                s.onActivity { before = it.root.findViewWithTag<android.widget.ScrollView>("page_scroll").scrollY }
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 30)
+                SystemClock.sleep(600)
+                s.onActivity {
+                    val scroll = it.root.findViewWithTag<android.widget.ScrollView>("page_scroll")
+                    val range = scroll.getChildAt(0).height + scroll.paddingTop + scroll.paddingBottom - scroll.height
+                    if (range > 0) assertTrue("$destination must scroll", scroll.scrollY > before)
+                    assertFalse("$destination must not block an impossible scroll", range <= 0 && scroll.canScrollVertically(1))
+                }
+            }
+            shot("12-scrolling-import")
+        }
+    }
+
+    @Test
     fun draggingBothDirectionsClampsCollisionAndAutoPresents() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             select(s, 6)
             var row = 0
             s.onActivity { row = it.dp(it.data.style.itemHeight + 2) }
@@ -155,7 +210,7 @@ class GestureAcceptanceTest {
     @Test
     fun weekAndPeriodSheetsKeepPendingEditsAndLinkedBounds() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             select(s, 6)
             device.findObject(By.descContains("创建选中课程")).click()
             device.findObject(By.text("周数")).click()
@@ -214,7 +269,7 @@ class GestureAcceptanceTest {
     @Test
     fun horizontalPagingStartsOnCourseAndKeepsTitleDatesInSync() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             val tile = device.findObject(By.descContains("上方边界课程")).visibleBounds
             device.swipe(
                 tile.centerX(),
@@ -267,7 +322,7 @@ class GestureAcceptanceTest {
     @Test
     fun liquidNavigationFollowsFingerAndSettlesOnTarget() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             val bar = device.findObject(By.desc("课表导航")).visibleBounds
             val end = device.findObject(By.desc("全局设置导航")).visibleBounds
             val time = SystemClock.uptimeMillis()
@@ -311,7 +366,7 @@ class GestureAcceptanceTest {
     @Test
     fun themeCardsShowSelectionAndManualChoiceTurnsOffSystemFollow() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            home()
+            home(s)
             s.onActivity {
                 it.screen = "settings"
                 it.render()
