@@ -1,0 +1,21 @@
+# Generated build output and local settings
+.gradle/
+.kotlin/
+**/build/
+local.properties
+.idea/
+*.iml
+.cache/
+# Never publish credentials, tools, APK samples, or research output
+signing/
+*.jks
+*.keystore
+*.pem
+*.key
+.env*
+tools/
+analysis/
+reference/
+artifacts/
+publication/
+__pycache__/

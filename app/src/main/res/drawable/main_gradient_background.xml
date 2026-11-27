@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iTimeTable background, authored for the project. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:startColor="#e8e8f4" android:endColor="#becee5" android:angle="-45"/></shape>

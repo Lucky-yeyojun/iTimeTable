@@ -1,0 +1,126 @@
+package com.wakeup.lab.data
+
+import androidx.room.*
+import com.wakeup.lab.domain.*
+
+@Entity(tableName = "timetables")
+data class TimeTable(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "默认时间表",
+    val timesJson: String = "",
+    val courseLen: Int = 50,
+    val breakLen: Int = 10,
+    @ColumnInfo(defaultValue = "0") val sameLen: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val sameBreakLen: Boolean = false,
+)
+
+@Entity(tableName = "tables")
+data class Table(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "未命名",
+    val startDate: String = "2025-02-17",
+    val maxWeek: Int = 20,
+    val nodes: Int = 20,
+    val timeTableId: Long = 1,
+    val styleJson: String = "",
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "courses",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = Table::class,
+                parentColumns = ["id"],
+                childColumns = ["tableId"],
+                onDelete = ForeignKey.CASCADE,
+            )
+        ],
+    indices = [Index("tableId")],
+)
+data class Course(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tableId: Long,
+    val name: String,
+    val color: String,
+    val note: String = "",
+    val credit: Double = 0.0,
+)
+
+@Entity(
+    tableName = "meetings",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = Course::class,
+                parentColumns = ["id"],
+                childColumns = ["courseId"],
+                onDelete = ForeignKey.CASCADE,
+            )
+        ],
+    indices = [Index("courseId")],
+)
+data class CourseMeeting(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    @Embedded val meeting: Meeting,
+)
+
+data class FullCourse(
+    @Embedded val course: Course,
+    @Relation(parentColumn = "id", entityColumn = "courseId") val sessions: List<CourseMeeting>,
+) {
+    fun draft() =
+        CourseDraft(
+            course.name,
+            course.color,
+            course.note,
+            course.credit,
+            sessions.map { it.meeting.copy() }.toMutableList(),
+        )
+}
+
+@Dao
+interface ScheduleDao {
+    @Query("SELECT * FROM tables ORDER BY sortOrder,id") suspend fun tables(): List<Table>
+
+    @Query("SELECT * FROM timetables ORDER BY id") suspend fun timeTables(): List<TimeTable>
+
+    @Transaction
+    @Query("SELECT * FROM courses WHERE tableId=:tableId ORDER BY id")
+    suspend fun courses(tableId: Long): List<FullCourse>
+
+    @Insert suspend fun insert(table: Table): Long
+
+    @Insert suspend fun insert(timeTable: TimeTable): Long
+
+    @Insert suspend fun insert(course: Course): Long
+
+    @Insert suspend fun insert(meetings: List<CourseMeeting>)
+
+    @Update suspend fun update(table: Table)
+
+    @Update suspend fun update(timeTable: TimeTable)
+
+    @Update suspend fun update(course: Course)
+
+    @Query("DELETE FROM meetings WHERE courseId=:id") suspend fun deleteMeetings(id: Long)
+
+    @Query("DELETE FROM courses WHERE id=:id") suspend fun deleteCourse(id: Long)
+
+    @Query("DELETE FROM courses WHERE tableId=:id") suspend fun clearCourses(id: Long)
+
+    @Query("DELETE FROM tables WHERE id=:id") suspend fun deleteTable(id: Long)
+
+    @Query("DELETE FROM timetables WHERE id=:id") suspend fun deleteTimeTable(id: Long)
+}
+
+@Database(
+    entities = [Table::class, TimeTable::class, Course::class, CourseMeeting::class],
+    version = 2,
+    exportSchema = false,
+)
+abstract class LabDatabase : RoomDatabase() {
+    abstract fun dao(): ScheduleDao
+}

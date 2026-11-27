@@ -1,0 +1,17 @@
+name: 问题反馈
+description: 报告一个可以复现的问题
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: 应用与 Android 版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、预期与实际结果
+      description: 请使用合成课程示例，不上传学校账号、Cookie 或个人课表。
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="classroom_optional">上课地点（可不填）</string>
+  <string name="course_name">课程名称</string>
+  <string name="credit_optional">学分（可不填）</string>
+  <string name="note_optional">备注（可不填）</string>
+  <string name="teacher_optional">授课老师（可不填）</string>
+</resources>

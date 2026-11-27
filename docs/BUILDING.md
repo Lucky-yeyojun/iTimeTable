@@ -1,0 +1,32 @@
+# 构建 iTimeTable
+
+## 环境
+
+- JDK 17
+- Android SDK Platform 35
+- Android Build Tools 36.0.0
+- Gradle 8.9（由官方 Wrapper 下载）
+
+在 Android Studio 中打开项目，安装相应 SDK。设置 `ANDROID_HOME`，或在未纳入版本控制的 `local.properties` 中填写 `sdk.dir`。
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.apk`。
+
+## 发布签名
+
+仓库不包含任何签名私钥。没有维护者本地签名文件时，`assembleRelease` 输出未签名 APK。调试构建使用 Android 默认调试签名。
+
+正式发布请在你自己的本地环境配置签名，使用 Android Studio 的 Generate Signed Bundle / APK 或自己的 Gradle signing config。不要把 keystore、密码或凭据提交到仓库。自行签名的 APK 不能直接覆盖不同签名的安装包，安装前先导出课表备份。
+
+源码保留既有应用标识 `com.wakeup.lab` 和兼容备份扩展名，以维持已有安装及文件兼容；应用显示名称是 iTimeTable。
+
+## 设备测试
+
+连接自己的 Android 测试设备后运行 `./gradlew connectedDebugAndroidTest`。测试会创建合成课表并在结束时删除；请在测试设备上执行，先备份需要保留的数据。宣传截图由 MarketingCaptureTest 产生，使用合成课程。
+
+## 目录
+
+`app/src/main` 为应用；`app/src/test` 为 JVM 测试；`app/src/androidTest` 为设备测试；`tests/fixtures` 为合成兼容样本；`docs/screenshots` 与 `docs/previews` 为公开素材。仓库没有反编译工具、分析目录、原 APK、构建缓存或私钥。

@@ -1,0 +1,6 @@
+<android.widget.LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp" android:background="#F5F5FC">
+    <android.widget.TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="36dp" android:textSize="16sp" android:textColor="#32374F" android:gravity="center_vertical" android:paddingStart="8dp" android:text="课程表"/>
+    <android.widget.ImageView android:id="@+id/widget_image" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:contentDescription="课程表"/>
+    <android.widget.ListView android:id="@+id/widget_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" android:divider="@null"/>
+    <android.widget.TextView android:id="@+id/widget_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:gravity="center" android:text="没有课程哦" android:textColor="#646778" android:padding="24dp"/>
+</android.widget.LinearLayout>

@@ -1,0 +1,104 @@
+<p align="center"><img src="docs/icon.png" width="112" alt="iTimeTable 图标"></p>
+<h1 align="center">iTimeTable</h1>
+<p align="center"><strong>轻一点的界面，清楚一点的每一天。</strong></p>
+<p align="center">无广告 · 无需注册 · 本地存储 · 核心功能离线可用</p>
+<p align="center">
+<a href="https://github.com/Lucky-yeyojun/iTimeTable/releases/latest"><img alt="下载" src="https://img.shields.io/github/v/release/Lucky-yeyojun/iTimeTable?style=flat-square&label=下载"></a>
+<img alt="Android 6.0+" src="https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+<img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
+<a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square"></a>
+</p>
+<p align="center"><a href="#预览">预览</a> · <a href="#下载">下载</a> · <a href="#功能">功能</a> · <a href="#本地优先">隐私</a> · <a href="#构建">构建</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
+<p align="center">简体中文 · <a href="README.en.md">English</a></p>
+
+---
+
+iTimeTable 是一款开源 Android 课表应用。课程安排、周数、教室、教师与备注，放在一张清楚的周课表里。没有广告位，也不需要注册 iTimeTable 账号；日常查看、编辑、提醒和本地文件导入均可离线运行。
+
+## 预览
+
+<table><tr>
+<td><img src="docs/screenshots/schedule.png" alt="清楚掌握一周课程"></td>
+<td><img src="docs/screenshots/editor.png" alt="轻松创建和编辑课程"></td>
+<td><img src="docs/screenshots/weeks.png" alt="灵活安排上课周次"></td>
+</tr><tr>
+<td><img src="docs/screenshots/appearance.png" alt="设置课表外观"></td>
+<td><img src="docs/screenshots/theme.png" alt="浅色与深色主题"></td>
+<td><img src="docs/screenshots/schedule-dark.png" alt="课表默认保存在本机"></td>
+</tr></table>
+
+预览使用合成示例课程和应用真实截图。[查看原始界面](docs/screenshots/)。当前提供 Android 版本。
+
+## 下载
+
+**[前往 GitHub Releases 下载 APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)**
+
+| 平台 | 支持情况 |
+| --- | --- |
+| Android 6.0 及以上 | 支持 |
+| Android 13 及以上 | 支持 AGSL 玻璃背景折射 |
+| 较早 Android 版本 | 使用半透明材质回退 |
+| iOS / 桌面端 | 当前未提供 |
+
+APK 由维护者签名，可用于后续版本覆盖更新。自行构建的调试包签名不同，详见 [构建说明](docs/BUILDING.md)。
+
+## 功能
+
+- **一周课程，一眼看清**：左右翻周、点击日期查看当天课程，自由选择非本周课程是否显示。
+- **轻点，再拖动**：点空白格创建课程，拖动手柄调整节次，松手进入已预填的添加页面。
+- **灵活排课**：多时间段、单双周、不连续周次、三列节次滚轮、自定义上课时间。
+- **按你的习惯显示**：背景与颜色、文字、网格、周末列、浅色与深色主题、系统主题跟随。
+- **导入和备份**：教务网页、CSV、HTML、Excel 与兼容备份文件；支持备份、CSV 和 ICS 导出。
+- **走出应用也能看课**：今日、本周、近日桌面小组件，以及课程提醒。
+- **轻盈的原生界面**：Kotlin / Android Views，玻璃悬浮栏、分组卡片和柔和的交互动画。
+
+“日程”目前是预留入口，尚未提供独立日程管理。学校入口列表不等于全部学校均已完成适配，真实教务导入请以预览结果为准。
+
+## 本地优先
+
+课程保存在设备上的 Room / SQLite 数据库，外观与偏好保存在 DataStore。应用没有广告 SDK，也没有内置行为统计或自有账号系统。
+
+| 操作 | 是否需要网络 |
+| --- | --- |
+| 查看、编辑、翻周、外观设置 | 不需要 |
+| 本地文件导入、备份和导出 | 不需要 |
+| 本地课程提醒、小组件 | 不需要 |
+| 打开学校教务网页、登录学校系统 | 需要，由用户主动打开 |
+| 旧格式在线分享口令 | 需要，用户确认后连接第三方服务 |
+
+因此，“离线可用”指核心功能不依赖云端服务，并不意味着应用永远不联网。导出和系统分享由你选择目标；Android 系统数据备份受设备设置控制。在线分享会上传所选课表，使用前有单独确认。[完整隐私说明](docs/PRIVACY.md)。
+
+## 如何工作
+
+```mermaid
+flowchart LR
+  A[手动排课 / 文件 / 教务页面] --> B[本地解析与导入预览]
+  B --> C[(设备内 Room 数据库)]
+  C --> D[周课表与日期查看]
+  C --> E[桌面小组件与本地提醒]
+  C --> F[用户主动导出 / 系统分享]
+```
+
+教务网页在内置 WebView 中打开；用户点击导入后，应用解析当前课表页面并展示导入预览。自动后台上传不是查看或编辑课表的前提。
+
+## 构建
+
+准备 JDK 17、Android SDK Platform 35 与 Build Tools 36.0.0，然后执行：
+
+```bash
+git clone https://github.com/Lucky-yeyojun/iTimeTable.git
+cd iTimeTable
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+Windows 使用 `gradlew.bat`。源码不携带签名私钥；调试构建使用 Android 默认调试签名，发布签名需维护者自行配置。[详细构建说明](docs/BUILDING.md)。
+
+## 参与贡献
+
+欢迎提交 Bug、学校解析兼容性修正、翻译与界面改进。请先阅读 [贡献指南](CONTRIBUTING.md)，使用合成示例复现问题，不在 Issue 中上传账号、验证码或真实个人课表。
+
+## 许可与致谢
+
+本项目独立编写的代码和资源以 **[Apache License 2.0](LICENSE)** 发布。依赖各自遵循上游许可，见 [第三方清单](docs/THIRD_PARTY.md) 和 [NOTICE](NOTICE)。
+
+项目介绍页的信息组织参考 [LocalSend](https://github.com/localsend/localsend)，宣传图排版参考应用商店常见的标题与设备展示方式；没有使用 LocalSend、YouTube 的商标或内容素材。

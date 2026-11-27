@@ -1,0 +1,17 @@
+iTimeTable
+Copyright 2026 Lucky-yeyojun and contributors
+
+Independently authored application code, line icons, empty-state illustration,
+background definitions and promotional layouts are provided under Apache-2.0.
+The launcher artwork was created for iTimeTable with an image-generation tool.
+
+AndroidX, Material Components, Kotlin, Gradle and Android build tooling retain
+upstream copyright and Apache-2.0 license notices. Gson: Apache-2.0.
+Jsoup: MIT. JExcelAPI 2.6.12: LGPL-2.1. JUnit: EPL-1.0.
+See docs/THIRD_PARTY.md for upstream source and license information.
+
+The repository does not include the original analyzed application APK,
+decompiled application code, decoded legacy page layouts, proprietary
+illustrations, reverse-engineering tools, or maintainer signing keys.
+School names and public URLs are navigation metadata, not an endorsement
+or a promise that every school system has been tested.
