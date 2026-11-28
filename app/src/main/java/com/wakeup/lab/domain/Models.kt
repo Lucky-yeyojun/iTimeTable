@@ -31,7 +31,7 @@ data class Style(
     var useDottedLine: Boolean = false,
     var itemCenterHorizontal: Boolean = true,
     var itemCenterVertical: Boolean = true,
-    var background: String = "",
+    var background: String = "#FFFFFF",
 )
 
 /** Only these card parameters change when applying the recommended appearance. */

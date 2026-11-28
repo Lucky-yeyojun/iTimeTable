@@ -17,7 +17,7 @@ iTimeTable is an open-source Android timetable built with Kotlin, Jetpack Compos
 - Multiple sessions, odd/even/custom weeks, linked period wheels, and custom times.
 - Custom colors and backgrounds, light/dark themes, and accessible display options.
 - Recommended card defaults: height 63, radius 6, opacity 75%, text size 13. The upgrade keeps existing backgrounds and other options, and offers undo.
-- A soft light blue-to-lavender default background, without the built-in empty-timetable calendar illustration. Custom backgrounds remain available.
+- Solid white background is enabled by default; turning it off reveals a soft light blue-to-lavender gradient. The built-in empty-timetable calendar illustration is removed, and custom backgrounds remain available.
 - Import school webpages, CSV, HTML, spreadsheets and compatible backup files.
 - Local reminders, home-screen widgets, backup export and ICS calendar export.
 - Glass surfaces on Android 13+, with a translucent fallback on older versions.

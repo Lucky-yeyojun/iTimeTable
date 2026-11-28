@@ -92,7 +92,7 @@ internal fun MainActivity.showAppearance() {
             chooseBackground.launch(arrayOf("image/*"))
         }
         .setOnLongClickListener {
-            saveStyle { background = "" }
+            saveStyle { background = Style().background }
             toast("已恢复默认背景")
             true
         }

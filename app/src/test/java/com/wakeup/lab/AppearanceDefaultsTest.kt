@@ -14,6 +14,7 @@ class AppearanceDefaultsTest {
         assertEquals(13, style.itemTextSize)
         assertTrue(style.itemCenterHorizontal && style.itemCenterVertical)
         assertFalse(style.showTime)
+        assertEquals("#FFFFFF", style.background)
     }
 
     @Test fun recommendationPreservesBackgroundColorsAndVisibility() {
