@@ -3,6 +3,7 @@ package com.wakeup.lab.ui
 import android.appwidget.AppWidgetManager
 import android.content.*
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
@@ -221,7 +222,7 @@ internal fun MainActivity.showWidgetConfig() {
 }
 
 internal fun MainActivity.showAbout() {
-    val body = page("关于")
+    val body = insetPage("关于 iTimeTable")
     val title =
         text(getString(com.wakeup.lab.R.string.app_name), 40f, 0xff758bd2.toInt(), true).apply {
             gravity = Gravity.CENTER
@@ -236,6 +237,9 @@ internal fun MainActivity.showAbout() {
     )
     body.section("版本")
     body.setting(getString(com.wakeup.lab.R.string.app_name), value = BuildConfig.VERSION_NAME)
+    body.setting("GitHub 项目", value = "Lucky-yeyojun/iTimeTable") {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable")))
+    }
     body.section("使用说明")
     body.setting("初次使用引导") { showIntro() }
     body.setting("常见问题") { navigate("help") }

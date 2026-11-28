@@ -5,6 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wakeup.lab.LabApplication
 import com.wakeup.lab.data.*
+import com.wakeup.lab.integration.RefreshScope
+import com.wakeup.lab.integration.SystemRefresh
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -14,27 +22,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mutable = MutableStateFlow<Snapshot?>(null)
     val state = mutable.asStateFlow()
     val error = MutableStateFlow<String?>(null)
+    private val mutations = Mutex()
+    private val systemUpdates = Mutex()
+    private var reloadJob: Job? = null
 
     init {
         reload()
     }
 
     fun reload() {
-        viewModelScope.launch {
-            runCatching { repository.snapshot() }
-                .onSuccess { mutable.value = it }
-                .onFailure { error.value = it.message ?: "数据读取失败" }
+        if (reloadJob?.isActive == true) return
+        reloadJob = viewModelScope.launch {
+            try {
+                mutations.withLock { mutable.value = withContext(Dispatchers.IO) { repository.snapshot() } }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error.value = failure.message ?: "数据读取失败" }
         }
     }
 
-    fun change(action: suspend Repository.() -> Unit) {
+    fun change(refresh: RefreshScope = RefreshScope.ALL, action: suspend Repository.() -> Unit) {
         viewModelScope.launch {
-            runCatching {
+            try {
+                mutations.withLock {
                     repository.action()
-                    mutable.value = repository.snapshot()
-                    com.wakeup.lab.integration.SystemRefresh.update(getApplication())
+                    mutable.value = withContext(Dispatchers.IO) { repository.snapshot() }
                 }
-                .onFailure { error.value = it.message ?: "操作失败" }
+                if (refresh != RefreshScope.NONE) systemUpdates.withLock {
+                    SystemRefresh.update(getApplication(), mutable.value, reminders = refresh == RefreshScope.ALL)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error.value = failure.message ?: "操作失败" }
         }
     }
 }

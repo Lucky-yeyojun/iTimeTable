@@ -18,7 +18,7 @@ data class TimeTable(
 data class Table(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "未命名",
-    val startDate: String = "2025-02-17",
+    val startDate: String = Rules.monday(java.time.LocalDate.now()).toString(),
     val maxWeek: Int = 20,
     val nodes: Int = 20,
     val timeTableId: Long = 1,
@@ -84,6 +84,7 @@ data class FullCourse(
 @Dao
 interface ScheduleDao {
     @Query("SELECT * FROM tables ORDER BY sortOrder,id") suspend fun tables(): List<Table>
+    @Query("SELECT * FROM tables WHERE id=:id") suspend fun table(id: Long): Table?
 
     @Query("SELECT * FROM timetables ORDER BY id") suspend fun timeTables(): List<TimeTable>
 

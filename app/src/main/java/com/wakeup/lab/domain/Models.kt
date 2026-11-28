@@ -7,11 +7,11 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 data class Style(
-    var itemHeight: Int = 64,
-    var itemAlpha: Int = 50,
-    var itemTextSize: Int = 12,
+    var itemHeight: Int = 63,
+    var itemAlpha: Int = 75,
+    var itemTextSize: Int = 13,
     var headerTextSize: Int = 12,
-    var radius: Int = 4,
+    var radius: Int = 6,
     var textColor: Int = 0xff000000.toInt(),
     var courseTextColor: Int = -1,
     var strokeColor: Int = 0x80ffffff.toInt(),
@@ -29,10 +29,24 @@ data class Style(
     var hideUntimedRows: Boolean = false,
     var showGrid: Boolean = false,
     var useDottedLine: Boolean = false,
-    var itemCenterHorizontal: Boolean = false,
-    var itemCenterVertical: Boolean = false,
+    var itemCenterHorizontal: Boolean = true,
+    var itemCenterVertical: Boolean = true,
     var background: String = "",
 )
+
+/** Only these card parameters change when applying the recommended appearance. */
+fun Style.applyCardAppearance(source: Style) {
+    itemHeight = source.itemHeight
+    radius = source.radius
+    itemAlpha = source.itemAlpha
+    otherWeekCourseAlpha = source.otherWeekCourseAlpha
+    itemTextSize = source.itemTextSize
+    itemCenterHorizontal = source.itemCenterHorizontal
+    itemCenterVertical = source.itemCenterVertical
+    showTime = source.showTime
+}
+
+fun Style.applyRecommendedCardAppearance() = applyCardAppearance(Style())
 
 data class Meeting(
     var day: Int = 1,

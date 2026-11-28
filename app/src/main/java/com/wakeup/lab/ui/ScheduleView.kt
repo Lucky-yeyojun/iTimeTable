@@ -471,13 +471,12 @@ class ScheduleView(
         updateExtent()
         if (sessions.isEmpty()) {
             val empty = context.column().apply { gravity = android.view.Gravity.CENTER }
-            if (data.settings["showEmpty"] == "true")
+            val customEmptyImage = data.settings["emptyImage"]?.takeIf { it.isNotBlank() }
+            if (data.settings["showEmpty"] == "true" && customEmptyImage != null)
                 empty.addView(
                     ImageView(context).apply {
-                        setImageResource(R.drawable.ic_schedule_empty)
-                        data.settings["emptyImage"]
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { runCatching { setImageURI(android.net.Uri.parse(it)) } }
+                        runCatching { setImageURI(android.net.Uri.parse(customEmptyImage)) }
+                        contentDescription = "自定义空课表图片"
                         scaleType = ImageView.ScaleType.FIT_CENTER
                     },
                     LinearLayout.LayoutParams(-1, context.dp(180)),

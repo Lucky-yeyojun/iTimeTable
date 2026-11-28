@@ -33,7 +33,6 @@ internal fun MainActivity.number(
 internal fun MainActivity.showTableSettings() {
     val body = insetPage("课表数据")
     val table = data.table
-    val s = data.style
     body.section("")
     body.setting("课表名称", value = table.name) {
         editTextDialog("课表名称", table.name) { n ->
@@ -80,18 +79,10 @@ internal fun MainActivity.showTableSettings() {
         }
     }
     body.setting("管理已添加课程") { navigate("courses") }
-    body.section("课表外观")
-    body.toggle("显示周六", s.showSat) { saveStyle { showSat = it } }
-    body.toggle("显示周日", s.showSun) { saveStyle { showSun = it } }
-    body.toggle("显示非本周课程", s.showOtherWeekCourse) { saveStyle { showOtherWeekCourse = it } }
-    body.setting("课程格子高度", value = "${s.itemHeight} dp") {
-        number("课程格子高度", s.itemHeight, 24, 200) { n -> saveStyle { itemHeight = n } }
-    }
-    body.setting("格子圆角半径", value = "${s.radius} dp") {
-        number("格子圆角半径", s.radius, 0, 32) { n -> saveStyle { radius = n } }
-    }
-    body.setting("更多外观设置", "背景、文字颜色和大小、格子高度和不透明度……") { navigate("appearance") }
-    body.section("")
+    body.section("相关设置")
+    body.setting("课表外观", "背景、卡片尺寸、文字和边框") { navigate("appearance") }
+    body.setting("课程显示", "日期列、课程信息与可见性") { navigate("scheduleDisplay") }
+    body.section("新课表默认配置")
     body.setting("将此课表配置用作默认配置", "新建课表将使用此外观、学期周数和节数；上课时间、课表名称和开学日期单独设置。") {
         vm.change { setting("defaultTable", gson.toJson(table)) }
         toast("已保存为默认配置")
@@ -321,33 +312,12 @@ internal fun MainActivity.showReminderSettings() {
 }
 
 internal fun MainActivity.showAdvanced() {
-    val body = page("高级功能")
-    body.section("课程工具")
+    val body = insetPage("课程工具")
+    body.section("课程调整")
     body.setting("调课工具") { navigate("shift") }
-    body.setting("桌面组件样式") { navigate("widget") }
+    body.section("专注与桌面")
     body.setting("时钟模式") { navigate("clock") }
-    body.section("个性化")
-    if (Build.VERSION.SDK_INT >= 31)
-        body.toggle(
-            "根据壁纸应用动态配色",
-            getSharedPreferences("appearance", 0).getBoolean("dynamicColors", false),
-        ) { enabled ->
-            getSharedPreferences("appearance", 0)
-                .edit()
-                .putBoolean("dynamicColors", enabled)
-                .apply()
-            recreate()
-        }
-    body.setting("自定义空视图图片") {
-        select("空视图图片", listOf("选择图片", "恢复默认")) { choice ->
-            if (choice == 0) chooseEmptyImage.launch(arrayOf("image/*"))
-            else setOption("emptyImage", "")
-        }
-    }
-    body.setting("自定义课表背景") { chooseBackground.launch(arrayOf("image/*")) }
-    body.setting("课表样式") { navigate("tableSettings") }
-    body.section("课程提醒")
-    body.setting("课程提醒和后台权限", "上课提醒、下课提醒、常驻通知、静音和振动") { navigate("reminderSettings") }
+    body.setting("桌面组件样式") { navigate("widget") }
 }
 
 internal fun MainActivity.showShift() {

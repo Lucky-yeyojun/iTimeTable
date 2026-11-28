@@ -4,7 +4,7 @@
 <p align="center">No ads · No app account · Local storage · Offline core</p>
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
-iTimeTable is an open-source Android timetable built with Kotlin and native Views. Manage courses, rooms, teachers, notes and teaching weeks without creating an iTimeTable account.
+iTimeTable is an open-source Android timetable built with Kotlin, Jetpack Compose and Android Views. Manage courses, rooms, teachers, notes and teaching weeks without creating an iTimeTable account.
 
 **[Download the Android APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)** · [Screenshots](docs/screenshots/) · [Build](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md)
 
@@ -16,6 +16,8 @@ iTimeTable is an open-source Android timetable built with Kotlin and native View
 - Tap an empty cell, resize the selection, and add a prefilled course.
 - Multiple sessions, odd/even/custom weeks, linked period wheels, and custom times.
 - Custom colors and backgrounds, light/dark themes, and accessible display options.
+- Recommended card defaults: height 63, radius 6, opacity 75%, text size 13. The upgrade keeps existing backgrounds and other options, and offers undo.
+- A soft light blue-to-lavender default background, without the built-in empty-timetable calendar illustration. Custom backgrounds remain available.
 - Import school webpages, CSV, HTML, spreadsheets and compatible backup files.
 - Local reminders, home-screen widgets, backup export and ICS calendar export.
 - Glass surfaces on Android 13+, with a translucent fallback on older versions.

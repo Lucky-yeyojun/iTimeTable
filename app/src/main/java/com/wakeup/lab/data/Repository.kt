@@ -2,6 +2,7 @@ package com.wakeup.lab.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.*
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import androidx.room.withTransaction
@@ -9,6 +10,8 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.wakeup.lab.domain.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.dataStore by preferencesDataStore("settings")
 
@@ -22,9 +25,13 @@ data class Snapshot(
     val settings: Map<String, String>,
 )
 
-class Repository(val context: Context) {
+class Repository(
+    val context: Context,
+    databaseName: String = "wakeup-lab.db",
+    private val preferences: DataStore<Preferences> = context.dataStore,
+) {
     val db =
-        Room.databaseBuilder(context, LabDatabase::class.java, "wakeup-lab.db")
+        Room.databaseBuilder(context, LabDatabase::class.java, databaseName)
             .addMigrations(
                 object : androidx.room.migration.Migration(1, 2) {
                     override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -40,33 +47,73 @@ class Repository(val context: Context) {
             .build()
     val dao = db.dao()
     val gson = Gson()
+    private val initialization = Mutex()
+    private var initialized = false
 
     suspend fun settings() =
-        context.dataStore.data
+        preferences.data
             .first()
             .asMap()
             .mapKeys { it.key.name }
             .mapValues { it.value.toString() }
 
     suspend fun setting(key: String, value: String) {
-        context.dataStore.edit { it[stringPreferencesKey(key)] = value }
+        preferences.edit { it[stringPreferencesKey(key)] = value }
     }
 
     suspend fun removeSetting(key: String) {
-        context.dataStore.edit { it.remove(stringPreferencesKey(key)) }
+        preferences.edit { it.remove(stringPreferencesKey(key)) }
     }
 
     suspend fun removeSettingsWithPrefix(prefix: String) {
-        context.dataStore.edit { prefs ->
+        preferences.edit { prefs ->
             prefs.asMap().keys.filter { it.name.startsWith(prefix) }.forEach { prefs.remove(it) }
         }
     }
 
     suspend fun initialize() {
+        initialization.withLock {
+            if (initialized) return@withLock
+            db.withTransaction {
+                if (dao.timeTables().isEmpty())
+                    dao.insert(TimeTable(timesJson = encodeTimes(Rules.defaultTimes)))
+                if (dao.tables().isEmpty()) dao.insert(Table())
+            }
+            applyAppearanceUpgrade()
+            initialized = true
+        }
+    }
+
+    private suspend fun applyAppearanceUpgrade() {
+        val prefs = settings()
+        if (prefs["appearancePresetVersion"] == "140") return
+        val changes = dao.tables().mapNotNull { table ->
+            val before = style(table)
+            val after = before.copy().apply { applyRecommendedCardAppearance() }
+            if (before == after) null else Triple(table, before, after)
+        }
+        val template = runCatching { gson.fromJson(prefs["defaultTable"], Table::class.java) }.getOrNull()
+        // Save originals before modifying Room. A retry after interruption keeps the original backup.
+        preferences.edit { values ->
+            for ((table, before) in changes) {
+                val key = stringPreferencesKey("appearanceBefore140.${table.id}")
+                if (values[key] == null) values[key] = gson.toJson(before)
+            }
+            if (template != null) values[stringPreferencesKey("defaultTable")] = gson.toJson(
+                template.copy(styleJson = gson.toJson(style(template).apply { applyRecommendedCardAppearance() }))
+            )
+        }
         db.withTransaction {
-            if (dao.timeTables().isEmpty())
-                dao.insert(TimeTable(timesJson = encodeTimes(Rules.defaultTimes)))
-            if (dao.tables().isEmpty()) dao.insert(Table())
+            for ((table, _, after) in changes) dao.update(table.copy(styleJson = gson.toJson(after)))
+        }
+        setting("appearancePresetVersion", "140")
+    }
+
+    suspend fun updateStyle(tableId: Long, update: Style.() -> Unit) {
+        db.withTransaction {
+            val table = dao.table(tableId) ?: error("课表已被删除")
+            val latest = style(table).apply(update)
+            dao.update(table.copy(styleJson = gson.toJson(latest)))
         }
     }
 

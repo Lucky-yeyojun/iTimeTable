@@ -40,6 +40,9 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
     private val clip = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var touchAnimator: ValueAnimator? = null
+    private var rimShader: Shader? = null
+    private var rimDark = false
+    private var rimX = Float.NaN
 
     init {
         scene.register(this)
@@ -63,6 +66,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         rect.set(0f, 0f, w.toFloat(), h.toFloat())
         clip.reset()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        rimShader = null
         invalidateOutline()
     }
 
@@ -86,8 +90,8 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         drawSelection(canvas)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = resources.displayMetrics.density * .8f
-        paint.shader =
-            LinearGradient(
+        if (rimShader == null || rimDark != isDark || rimX != lightX) {
+            rimShader = LinearGradient(
                 width * (.25f + lightX * .2f),
                 0f,
                 width * (.75f - lightX * .2f),
@@ -101,6 +105,10 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
                 floatArrayOf(0f, .45f, .72f, 1f),
                 Shader.TileMode.CLAMP,
             )
+            rimDark = isDark
+            rimX = lightX
+        }
+        paint.shader = rimShader
         val inset = paint.strokeWidth / 2
         canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, paint)
         paint.shader = null

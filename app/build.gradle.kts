@@ -7,8 +7,8 @@ android {
         applicationId = "com.wakeup.lab"
         minSdk = 23
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.3.2"
+        versionCode = 13
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes { getByName("release") { isMinifyEnabled = false } }

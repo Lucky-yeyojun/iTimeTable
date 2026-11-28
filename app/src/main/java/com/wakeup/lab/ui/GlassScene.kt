@@ -42,6 +42,12 @@ internal class GlassScene(context: Context, val content: LinearLayout) : FrameLa
         panels[panel] = true
     }
 
+    fun refreshBackdrop() {
+        sampledAt = -1000L
+        backdropDirty = true
+        invalidate()
+    }
+
     init {
         clipChildren = false
         clipToPadding = false

@@ -11,8 +11,10 @@ import com.wakeup.lab.integration.Widgets
 internal fun MainActivity.showWidgetStyle() {
     val kind = widgetStyleKind
     val style = WidgetStyles.get(data.settings, kind)
-    fun save(change: Style.() -> Unit) =
-        setOption("widgetStyle.$kind", Gson().toJson(style.copy().apply(change)))
+    fun save(change: Style.() -> Unit) = vm.change(com.wakeup.lab.integration.RefreshScope.WIDGETS) {
+        val latest = WidgetStyles.get(settings(), kind).copy().apply(change)
+        setting("widgetStyle.$kind", gson.toJson(latest))
+    }
     val body =
         page(if (kind == "week") "周视图小部件样式" else if (kind == "day") "日视图小部件样式" else "厂商组件样式")
             .apply { setPadding(dp(16), dp(4), dp(16), dp(32)) }

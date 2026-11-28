@@ -15,13 +15,15 @@ import com.wakeup.lab.ui.MainActivity
 import java.time.*
 import kotlinx.coroutines.*
 
+enum class RefreshScope { NONE, WIDGETS, ALL }
+
 object SystemRefresh {
-    suspend fun update(context: Context) {
+    suspend fun update(context: Context, snapshot: Snapshot? = null, reminders: Boolean = true) {
         withContext(Dispatchers.IO) {
             val repo = (context.applicationContext as LabApplication).repository
-            val data = repo.snapshot()
+            val data = snapshot ?: repo.snapshot()
             Widgets.update(context, repo, data)
-            Reminders.schedule(context, data)
+            if (reminders) Reminders.schedule(context, data)
         }
     }
 }

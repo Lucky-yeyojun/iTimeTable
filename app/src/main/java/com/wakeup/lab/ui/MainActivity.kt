@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     internal var themeSheet: BottomSheetDialog? = null
     internal var themePickerOpen = false
     internal var themeRefresh: (() -> Unit)? = null
+    internal val wallpaperLoader by lazy { WallpaperLoader(this) }
     private var renderedScreen = ""
     private var interactionUntil = 0L
     private val deferredRender = Runnable { render() }
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     internal val chooseBackground =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
+                wallpaperLoader.evict(uri.toString())
                 runCatching {
                     contentResolver.takePersistableUriPermission(
                         uri,
@@ -231,6 +233,7 @@ class MainActivity : AppCompatActivity() {
         if (::root.isInitialized) root.removeCallbacks(deferredRender)
         clockJob?.cancel()
         webView?.destroy()
+        wallpaperLoader.clear()
         super.onDestroy()
     }
 
@@ -300,6 +303,7 @@ class MainActivity : AppCompatActivity() {
             webView?.destroy()
             webView = null
         }
+        wallpaperLoader.cancel(root)
         root.removeAllViews()
         glassScene.configure(
             glassEnabled(),
@@ -370,13 +374,17 @@ class MainActivity : AppCompatActivity() {
     internal fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     internal fun saveStyle(block: Style.() -> Unit) {
-        val style = data.style.copy().apply(block)
-        val table = data.table
-        vm.change { dao.update(table.copy(styleJson = gson.toJson(style))) }
+        val tableId = data.table.id
+        vm.change(com.wakeup.lab.integration.RefreshScope.WIDGETS) { updateStyle(tableId, block) }
     }
 
     internal fun setOption(key: String, value: String) {
-        vm.change { setting(key, value) }
+        val refresh = when {
+            key in setOf("liquidGlass", "reduceMotion", "reduceTransparency", "bottomSpace", "showEmpty", "emptyImage", "clockSeconds", "clock12") -> com.wakeup.lab.integration.RefreshScope.NONE
+            key == "theme" || key.startsWith("widget") -> com.wakeup.lab.integration.RefreshScope.WIDGETS
+            else -> com.wakeup.lab.integration.RefreshScope.ALL
+        }
+        vm.change(refresh) { setting(key, value) }
     }
 
     internal fun editTextDialog(
@@ -566,7 +574,7 @@ class MainActivity : AppCompatActivity() {
                         defaults?.copy(
                             id = 0,
                             name = name,
-                            startDate = "2025-02-17",
+                            startDate = Rules.monday(LocalDate.now()).toString(),
                             timeTableId = data.timeTables.first().id,
                         ) ?: Table(name = name, timeTableId = data.timeTables.first().id)
                     )
