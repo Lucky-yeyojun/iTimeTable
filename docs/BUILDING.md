@@ -34,3 +34,7 @@ Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.a
 ## 界面实现
 
 悬浮导航使用 Jetpack Compose（BOM 2024.12.01），Compose 编译器与 Kotlin 同为 2.0.21。其余页面通过 ComposeView 与已有 View 界面共存。背景由独立 RenderNode 记录，不包含导航自身；Android 13+ 的 AGSL 透镜只改变背景像素，文字与图标单独绘制。
+
+导航位置由单个 `Animatable` 管理，以 Tab 宽度归一化。拖动直接写入累计手指位移；点击、松手和取消时才启动弹簧吸附。图标、文字、无障碍选中标记与刻度震动均读取透镜的实际位置。Tab 关闭默认按压指示器，底座保持固定尺寸。
+
+`NavigationInteractionTest` 覆盖按压像素与尺寸、拖动精度、反向跨栏高亮、取消和原位吸附、中途接管点击动画，以及减少动态效果模式。测试只临时调整玻璃和动画偏好，结束后恢复，不创建或修改课程。

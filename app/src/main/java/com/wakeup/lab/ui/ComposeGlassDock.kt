@@ -5,7 +5,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
@@ -20,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -29,19 +35,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.*
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** Compose owns layout, semantics, input and spring animation; the backdrop stays on the GPU. */
 internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, owner.glassScene, 28) {
     private var selected by mutableIntStateOf(0)
     private var animate by mutableStateOf(false)
+    private var selectionRequest by mutableIntStateOf(0)
     private var dark by mutableStateOf(owner.darkTheme())
-    var visualPosition = 0f
-        private set
+    // Tab units keep the one source of position stable across density/width changes.
+    private val position = Animatable(0f)
+    private var userMotion = false
+    val visualPosition get() = position.value
+    val highlightedIndex get() = position.value.roundToInt().coerceIn(0, glassTabs.lastIndex)
 
     init {
         tag = "liquid_navigation"
         clipChildren = false
         clipsContentToShape = false
+        pressFeedbackEnabled = false
         onToneChanged = { dark = it }
         addView(ComposeView(owner).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -50,56 +65,91 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
     }
 
     fun select(index: Int, animate: Boolean = true) {
+        // Reattaching the dock while rendering a page must not restart its animation.
+        if (selected == index && (animate || position.value == index.toFloat())) return
+        userMotion = false
         this.animate = animate && !scene.reducedMotion
         selected = index
+        selectionRequest++
+    }
+
+    private fun activate(index: Int) {
+        userMotion = true
+        animate = !scene.reducedMotion
+        selected = index
+        selectionRequest++ // Also snap back when a drag ends over the original tab.
+        owner.openGlassTab(glassTabs[index].destination)
     }
 
     @Composable
     private fun Dock() {
-        val position = remember { Animatable(selected.toFloat()) }
-        var dragging by remember { mutableStateOf(false) }
-        var dragTarget by remember { mutableFloatStateOf(selected.toFloat()) }
-        var settled by remember { mutableIntStateOf(selected) }
+        val scope = rememberCoroutineScope()
+        var holding by remember { mutableStateOf(false) }
+        var dragSpeed by remember { mutableFloatStateOf(0f) }
         val haptic = LocalHapticFeedback.current
-        LaunchedEffect(selected, dragTarget, dragging, animate) {
-            val target = if (dragging) dragTarget else selected.toFloat()
+        LaunchedEffect(selectionRequest, holding) {
+            if (holding) return@LaunchedEffect
+            dragSpeed = 0f
+            val target = selected.toFloat()
             if (!animate || scene.reducedMotion) position.snapTo(target)
-            else position.animateTo(target, spring(dampingRatio = if (dragging) .85f else .65f, stiffness = if (dragging) 700f else 350f))
-            if (!dragging && settled != selected) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                settled = selected
+            else position.animateTo(target, spring(dampingRatio = .68f, stiffness = 380f))
+        }
+        LaunchedEffect(haptic) {
+            snapshotFlow { highlightedIndex }.drop(1).collect {
+                if (userMotion) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
         }
-        val current = if (dragging) dragTarget.roundToInt().coerceIn(0, 3) else selected
+        // Capture the value here so both semantics modifiers and icon content recompose together.
+        val current = remember { derivedStateOf { highlightedIndex } }.value
         val ink = if (dark) Color(0xfff8f9fc) else Color(0xff111318)
         val muted = if (dark) Color(0xffc4cad6) else Color(0xff4b5059)
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            var localTarget = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { point ->
-                    animate = !scene.reducedMotion
-                    localTarget = (point.x / (size.width / 4f) - .5f).coerceIn(0f, 3f)
-                    dragTarget = localTarget
-                    dragging = true
-                },
-                onHorizontalDrag = { change, amount ->
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                holding = true
+                userMotion = true
+                // Freeze an in-flight spring as soon as the finger grabs the dock.
+                var lastSnap: Job? = scope.launch(start = CoroutineStart.UNDISPATCHED) { position.stop() }
+                val cell = size.width / glassTabs.size.toFloat()
+                var localTarget = position.value
+                var lastX = down.position.x
+                var pointer = down.id
+                val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                fun followFinger(change: PointerInputChange) {
+                    if (pointer != change.id) {
+                        pointer = change.id
+                        lastX = change.previousPosition.x
+                        velocity.resetTracking()
+                    }
+                    localTarget = (localTarget + (change.position.x - lastX) / cell).coerceIn(0f, glassTabs.lastIndex.toFloat())
+                    lastX = change.position.x
+                    velocity.addPosition(change.uptimeMillis, change.position)
+                    dragSpeed = velocity.calculateVelocity().x / cell
                     change.consume()
-                    localTarget = (localTarget + amount / (size.width / 4f)).coerceIn(0f, 3f)
-                    dragTarget = localTarget
-                },
-                onDragEnd = {
-                    dragging = false
-                    val destination = localTarget.roundToInt().coerceIn(0, 3)
-                    select(destination)
-                    owner.openGlassTab(glassTabs[destination].destination)
-                },
-                onDragCancel = { dragging = false },
-            )
+                    // Absolute accumulated pointer position: no queued reads, spring or lost deltas.
+                    val target = localTarget
+                    lastSnap?.cancel()
+                    lastSnap = scope.launch(start = CoroutineStart.UNDISPATCHED) { position.snapTo(target) }
+                }
+                var handedOff = false
+                try {
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> followFinger(change) }
+                    val released = drag != null && horizontalDrag(drag.id) { followFinger(it) }
+                    handedOff = true
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        lastSnap?.join()
+                        holding = false
+                        if (released) activate(localTarget.roundToInt().coerceIn(0, glassTabs.lastIndex))
+                    }
+                } finally {
+                    if (!handedOff) holding = false
+                }
+            }
         }) {
             Canvas(Modifier.fillMaxSize()) {
-                visualPosition = position.value
                 val cell = size.width / 4f
-                val stretch = if (scene.reducedMotion) 0f else (abs(position.velocity) * .012f).coerceAtMost(.15f)
+                val speed = if (holding) dragSpeed else position.velocity
+                val stretch = if (scene.reducedMotion) 0f else (abs(speed) * .012f).coerceAtMost(.15f)
                 val pillWidth = cell * (1f + stretch) - 2.dp.toPx()
                 val pillHeight = size.height + 4.dp.toPx() - stretch * 12.dp.toPx()
                 val x = (position.value + .5f) * cell - pillWidth / 2
@@ -107,7 +157,7 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
                 val bounds = RectF(x, y, x + pillWidth, y + pillHeight)
                 val optical = if (scene.effectsEnabled && !scene.reducedTransparency) {
                     var drawn = false
-                    drawIntoCanvas { drawn = scene.drawDockLens(this@GlassTabBar, it.nativeCanvas, bounds, position.velocity) }
+                    drawIntoCanvas { drawn = scene.drawDockLens(this@GlassTabBar, it.nativeCanvas, bounds, speed) }
                     drawn
                 } else false
                 if (!optical) drawRoundRect(
@@ -116,21 +166,19 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
                 )
                 val rim = Brush.linearGradient(
                     listOf(Color(0xbaffffff), Color(0x40aeefff), Color(0x12ffffff), Color(0x46c4a5ff), Color(0x70ffe6c3), Color(0xaaffffff)),
-                    Offset(x + position.velocity * .3f, y), Offset(x + pillWidth, y + pillHeight),
+                    Offset(x + speed * .3f, y), Offset(x + pillWidth, y + pillHeight),
                 )
                 drawRoundRect(rim, Offset(x + .5.dp.toPx(), y + .5.dp.toPx()), Size(pillWidth - 1.dp.toPx(), pillHeight - 1.dp.toPx()), CornerRadius(pillHeight / 2), style = Stroke(.8.dp.toPx()))
             }
             Row(Modifier.fillMaxSize()) {
                 glassTabs.forEachIndexed { index, tab ->
+                    val interaction = remember { MutableInteractionSource() }
                     Column(
                         Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) {
                             contentDescription = owner.tr(tab.description)
                             role = Role.Tab
                             this.selected = current == index
-                        }.clickable {
-                            select(index)
-                            owner.openGlassTab(tab.destination)
-                        },
+                        }.clickable(interactionSource = interaction, indication = null) { activate(index) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

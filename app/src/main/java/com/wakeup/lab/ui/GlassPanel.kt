@@ -33,6 +33,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
 
     var adaptsToBackdrop = true
     var clipsContentToShape = true
+    var pressFeedbackEnabled = true
     var onToneChanged: ((Boolean) -> Unit)? = null
     private var reportedTone: Boolean? = null
     private val rect = RectF()
@@ -124,7 +125,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         if (!scene.reducedMotion && width > 0 && height > 0) {
             lightX = (event.x / width * 2 - 1).coerceIn(-1f, 1f)
             lightY = (event.y / height * 2 - 1).coerceIn(-1f, 1f) - .5f
-            when (event.actionMasked) {
+            if (pressFeedbackEnabled) when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> animatePress(1f)
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> animatePress(0f)
