@@ -1,36 +1,74 @@
 package com.wakeup.lab.ui
 
 import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.graphics.*
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.*
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.OverScroller
+import android.view.animation.DecelerateInterpolator
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import kotlin.math.*
 
-internal class IosWheel(
+/** Shared by columns, so a second finger cannot unlock the sheet under another wheel. */
+internal class WheelSheetTouchGate(private val behavior: BottomSheetBehavior<*>) {
+    private val owners = mutableSetOf<IosWheel>()
+    private var wasDraggable = true
+
+    fun acquire(wheel: IosWheel) {
+        if (owners.isEmpty()) wasDraggable = behavior.isDraggable
+        owners.add(wheel)
+        behavior.isDraggable = false
+    }
+
+    fun release(wheel: IosWheel) {
+        if (owners.remove(wheel) && owners.isEmpty()) behavior.isDraggable = wasDraggable
+    }
+}
+
+internal open class IosWheel(
     context: Context,
     val label: String,
-    var minimum: Int,
+    minimum: Int,
     val maximum: Int,
     initial: Int,
+    private val gestureGate: WheelSheetTouchGate? = null,
     val format: (Int) -> String,
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scroller = OverScroller(context)
     private val row = context.dp(44).toFloat()
-    private var index = initial.toFloat()
+    private var index = initial.coerceIn(minimum, maximum).toFloat()
+    var minimum = minimum
+        set(next) {
+            val bound = next.coerceAtMost(maximum)
+            if (field == bound) return
+            field = bound
+            if (index < bound) setValue(bound)
+            invalidate()
+        }
     var onValueChanged: ((Int) -> Unit)? = null
     val value
         get() = index.roundToInt().coerceIn(minimum, maximum)
+    val visualValue get() = index
 
     private var reported = value
     private var down = 0f
     private var origin = 0f
     private var velocity: VelocityTracker? = null
     private var snap: ValueAnimator? = null
+    private enum class Motion { IDLE, TOUCH, FLING, SNAP }
+    private var motion = Motion.IDLE
+    private var pointer = MotionEvent.INVALID_POINTER_ID
+    private var dragged = false
+    private var lastY = 0f
+    private var lastTickAt = 0L
+    private val configuration = ViewConfiguration.get(context)
 
     init {
         contentDescription = label
@@ -40,18 +78,33 @@ internal class IosWheel(
     }
 
     fun setValue(value: Int) {
-        scroller.abortAnimation()
-        snap?.cancel()
+        stopMotion()
         index = value.coerceIn(minimum, maximum).toFloat()
+        if (pointer != MotionEvent.INVALID_POINTER_ID) {
+            motion = Motion.TOUCH
+            origin = index
+            down = lastY
+        }
         report(false)
         invalidate()
+    }
+
+    private fun stopMotion() {
+        motion = Motion.IDLE
+        scroller.forceFinished(true)
+        snap?.cancel()
+        snap = null
     }
 
     private fun report(haptic: Boolean) {
         val next = value
         if (next != reported) {
             reported = next
-            if (haptic) selectionTick()
+            val now = SystemClock.uptimeMillis()
+            if (haptic && now - lastTickAt >= 60) {
+                lastTickAt = now
+                selectionTick(frequent = true)
+            }
             onValueChanged?.invoke(next)
         }
         if (Build.VERSION.SDK_INT >= 30) stateDescription = format(next)
@@ -100,35 +153,52 @@ internal class IosWheel(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
+        if (event.actionMasked != MotionEvent.ACTION_DOWN) velocity?.addMovement(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                scroller.abortAnimation()
-                snap?.cancel()
+                stopMotion()
+                motion = Motion.TOUCH
+                pointer = event.getPointerId(0)
+                dragged = false
                 down = event.y
+                lastY = down
                 origin = index
                 velocity?.recycle()
-                velocity = VelocityTracker.obtain()
+                velocity = VelocityTracker.obtain().apply { addMovement(event) }
+                gestureGate?.acquire(this)
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
-                index =
-                    (origin - (event.y - down) / row).coerceIn(minimum.toFloat(), maximum.toFloat())
-                report(true)
-                invalidate()
+                val pointerIndex = event.findPointerIndex(pointer)
+                if (pointerIndex < 0) return true
+                lastY = event.getY(pointerIndex)
+                if (dragged || abs(lastY - down) > configuration.scaledTouchSlop) {
+                    dragged = true
+                    index = (origin - (lastY - down) / row).coerceIn(minimum.toFloat(), maximum.toFloat())
+                    report(true)
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == pointer) {
+                    val replacement = if (event.actionIndex == 0) 1 else 0
+                    pointer = event.getPointerId(replacement)
+                    down = event.getY(replacement)
+                    lastY = down
+                    origin = index
+                    velocity?.clear()
+                }
             }
             MotionEvent.ACTION_UP -> {
-                velocity?.addMovement(event)
-                velocity?.computeCurrentVelocity(1000)
-                val speed = velocity?.yVelocity ?: 0f
-                if (abs(event.y - down) < context.dp(5)) {
-                    index =
-                        (index + (event.y - height / 2f) / row).coerceIn(
-                            minimum.toFloat(),
-                            maximum.toFloat(),
-                        )
+                velocity?.computeCurrentVelocity(1000, configuration.scaledMaximumFlingVelocity.toFloat())
+                val speed = velocity?.getYVelocity(pointer) ?: 0f
+                pointer = MotionEvent.INVALID_POINTER_ID
+                if (!dragged) {
                     performClick()
-                    snapToRow()
-                } else if (abs(speed) > context.dp(160)) {
+                    snapToRow((index + (event.y - height / 2f) / row).roundToInt().coerceIn(minimum, maximum))
+                } else if (abs(speed) >= configuration.scaledMinimumFlingVelocity) {
+                    motion = Motion.FLING
                     scroller.fling(
                         0,
                         (index * row).toInt(),
@@ -141,38 +211,68 @@ internal class IosWheel(
                     )
                     postInvalidateOnAnimation()
                 } else snapToRow()
-                parent?.requestDisallowInterceptTouchEvent(false)
+                releaseTouch()
             }
             MotionEvent.ACTION_CANCEL -> {
-                snapToRow()
-                parent?.requestDisallowInterceptTouchEvent(false)
+                pointer = MotionEvent.INVALID_POINTER_ID
+                snapToRow(haptic = false)
+                releaseTouch()
             }
         }
-        velocity?.addMovement(event)
         return true
     }
 
-    private fun snapToRow() {
-        val target = value.toFloat()
+    private fun releaseTouch() {
+        parent?.requestDisallowInterceptTouchEvent(false)
+        gestureGate?.release(this)
+        velocity?.recycle()
+        velocity = null
+    }
+
+    private fun snapToRow(targetValue: Int = value, haptic: Boolean = true) {
+        stopMotion()
+        val target = targetValue.coerceIn(minimum, maximum).toFloat()
+        if (abs(index - target) < .001f) {
+            index = target
+            report(false)
+            invalidate()
+            return
+        }
+        motion = Motion.SNAP
         snap =
             ValueAnimator.ofFloat(index, target).apply {
-                duration = 180
+                duration = 160
+                interpolator = DecelerateInterpolator(1.5f)
                 addUpdateListener {
                     index = it.animatedValue as Float
-                    report(true)
+                    report(haptic)
                     invalidate()
                 }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!cancelled) {
+                            index = target
+                            motion = Motion.IDLE
+                            report(false)
+                            invalidate()
+                        }
+                    }
+                })
                 start()
             }
     }
 
     override fun computeScroll() {
+        // A redraw while TOUCH or SNAP must never start a second position controller.
+        if (motion != Motion.FLING) return
         if (scroller.computeScrollOffset()) {
             index = (scroller.currY / row).coerceIn(minimum.toFloat(), maximum.toFloat())
             report(true)
             invalidate()
-            postInvalidateOnAnimation()
-        } else if (abs(index - value) > .005f && snap?.isRunning != true) snapToRow()
+            if (scroller.isFinished) snapToRow() else postInvalidateOnAnimation()
+        } else snapToRow()
     }
 
     override fun performClick(): Boolean {
@@ -182,8 +282,9 @@ internal class IosWheel(
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            val previous = value
             setValue(value + if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
-            selectionTick()
+            if (value != previous) selectionTick(frequent = true)
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -216,16 +317,16 @@ internal class IosWheel(
                         ?.roundToInt() ?: value
                 else -> return super.performAccessibilityAction(action, args)
             }
+        val previous = value
         setValue(next)
-        selectionTick()
+        if (value != previous) selectionTick(frequent = true)
         return true
     }
 
     override fun onDetachedFromWindow() {
-        snap?.cancel()
-        scroller.abortAnimation()
-        velocity?.recycle()
-        velocity = null
+        stopMotion()
+        pointer = MotionEvent.INVALID_POINTER_ID
+        releaseTouch()
         super.onDetachedFromWindow()
     }
 }

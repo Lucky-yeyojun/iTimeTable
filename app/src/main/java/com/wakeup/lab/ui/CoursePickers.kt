@@ -149,18 +149,17 @@ private class WeekGrid(
 }
 
 internal fun MainActivity.chooseNodes(m: Meeting, onSave: () -> Unit) {
-    val (sheet, body) = iosSheet("节数")
+    val (sheet, body) = iosSheet("节数", wheelContent = true)
+    val gate = WheelSheetTouchGate(sheet.behavior)
     val wheels = row()
-    val day = IosWheel(this, "星期", 1, 7, m.day) { "周${Rules.dayNames[it-1]}" }
-    val start = IosWheel(this, "开始节次", 1, data.table.nodes, m.startNode) { "第${it}节" }
+    val day = IosWheel(this, "星期", 1, 7, m.day, gate) { "周${Rules.dayNames[it-1]}" }
+    val start = IosWheel(this, "开始节次", 1, data.table.nodes, m.startNode, gate) { "第${it}节" }
     val end =
-        IosWheel(this, "结束节次", m.startNode, data.table.nodes, m.startNode + m.step - 1) {
+        IosWheel(this, "结束节次", m.startNode, data.table.nodes, m.startNode + m.step - 1, gate) {
             "第${it}节"
         }
     start.onValueChanged = { value ->
-        val previous = end.value
         end.minimum = value
-        end.setValue(maxOf(previous, value))
     }
     for (wheel in listOf(day, start, end)) wheels.addView(
         wheel,

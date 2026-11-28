@@ -134,7 +134,10 @@ internal fun MainActivity.updateGlassDock() {
         )
         val add = GlassPanel(this, scene, 28)
         val button =
-            icon(R.drawable.ic_outline_add_24, "添加课程") { newCourse() }
+            icon(R.drawable.ic_outline_add_24, "添加课程") {
+                scene.dock.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                newCourse()
+            }
                 .apply {
                     background = null
                     setPadding(dp(16), dp(16), dp(16), dp(16))

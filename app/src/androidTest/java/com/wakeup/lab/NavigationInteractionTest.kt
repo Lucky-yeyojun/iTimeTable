@@ -242,4 +242,48 @@ class NavigationInteractionTest {
             assertEquals(1f, position(scenario), .001f)
         }
     }
+
+    @Test fun tapHasOneFeedbackAndDragOnlyTicksOnActualCrossings() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            home(scenario)
+            val effects = mutableListOf<Int>()
+            scenario.onActivity { activity ->
+                val old = activity.glassScene.tabs!!
+                val params = old.layoutParams
+                activity.glassScene.dock.removeView(old)
+                val dock = object : com.wakeup.lab.ui.GlassTabBar(activity) {
+                    override fun performHapticFeedback(constant: Int): Boolean {
+                        effects.add(constant)
+                        return true
+                    }
+                }
+                activity.glassScene.tabs = dock
+                activity.glassScene.dock.addView(dock, 0, params)
+            }
+            val bounds = home(scenario)
+            val tap = Finger(bounds, 3f)
+            tap.send(MotionEvent.ACTION_UP, 3f)
+            SystemClock.sleep(650)
+            scenario.onActivity {
+                assertEquals(listOf(android.view.HapticFeedbackConstants.CONTEXT_CLICK), effects)
+            }
+            val drag = Finger(bounds, 3f)
+            for (value in listOf(2.3f, 1.3f, .3f)) {
+                drag.send(MotionEvent.ACTION_MOVE, value)
+                SystemClock.sleep(100)
+            }
+            var count = 0
+            scenario.onActivity { count = effects.size }
+            for (value in listOf(.31f, .29f, .32f)) {
+                drag.send(MotionEvent.ACTION_MOVE, value)
+                SystemClock.sleep(32)
+            }
+            drag.send(MotionEvent.ACTION_UP, .32f)
+            SystemClock.sleep(650)
+            scenario.onActivity {
+                assertEquals("One tap and three crossed tabs", 4, effects.size)
+                assertEquals("No extra vibration while holding or settling", count, effects.size)
+            }
+        }
+    }
 }

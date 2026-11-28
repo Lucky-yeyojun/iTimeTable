@@ -1,6 +1,8 @@
 package com.wakeup.lab.ui
 
 import android.graphics.RectF
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -22,12 +24,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** Compose owns layout, semantics, input and spring animation; the backdrop stays on the GPU. */
-internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, owner.glassScene, 28) {
+internal open class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, owner.glassScene, 28) {
     private var selected by mutableIntStateOf(0)
     private var animate by mutableStateOf(false)
     private var selectionRequest by mutableIntStateOf(0)
@@ -49,6 +49,7 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
     // Tab units keep the one source of position stable across density/width changes.
     private val position = Animatable(0f)
     private var userMotion = false
+    private var lastTickAt = 0L
     val visualPosition get() = position.value
     val highlightedIndex get() = position.value.roundToInt().coerceIn(0, glassTabs.lastIndex)
 
@@ -73,8 +74,16 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
         selectionRequest++
     }
 
-    private fun activate(index: Int) {
-        userMotion = true
+    private fun navigationTick(click: Boolean = false) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTickAt < 60) return
+        lastTickAt = now
+        if (click) performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) else selectionTick()
+    }
+
+    private fun activate(index: Int, fromDrag: Boolean = false) {
+        userMotion = fromDrag
+        if (!fromDrag) navigationTick(click = true)
         animate = !scene.reducedMotion
         selected = index
         selectionRequest++ // Also snap back when a drag ends over the original tab.
@@ -86,7 +95,6 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
         val scope = rememberCoroutineScope()
         var holding by remember { mutableStateOf(false) }
         var dragSpeed by remember { mutableFloatStateOf(0f) }
-        val haptic = LocalHapticFeedback.current
         LaunchedEffect(selectionRequest, holding) {
             if (holding) return@LaunchedEffect
             dragSpeed = 0f
@@ -94,9 +102,9 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
             if (!animate || scene.reducedMotion) position.snapTo(target)
             else position.animateTo(target, spring(dampingRatio = .68f, stiffness = 380f))
         }
-        LaunchedEffect(haptic) {
+        LaunchedEffect(Unit) {
             snapshotFlow { highlightedIndex }.drop(1).collect {
-                if (userMotion) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (userMotion) navigationTick()
             }
         }
         // Capture the value here so both semantics modifiers and icon content recompose together.
@@ -107,7 +115,7 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 holding = true
-                userMotion = true
+                userMotion = false
                 // Freeze an in-flight spring as soon as the finger grabs the dock.
                 var lastSnap: Job? = scope.launch(start = CoroutineStart.UNDISPATCHED) { position.stop() }
                 val cell = size.width / glassTabs.size.toFloat()
@@ -116,6 +124,7 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
                 var pointer = down.id
                 val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
                 fun followFinger(change: PointerInputChange) {
+                    userMotion = true
                     if (pointer != change.id) {
                         pointer = change.id
                         lastX = change.previousPosition.x
@@ -139,7 +148,7 @@ internal class GlassTabBar(private val owner: MainActivity) : GlassPanel(owner, 
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         lastSnap?.join()
                         holding = false
-                        if (released) activate(localTarget.roundToInt().coerceIn(0, glassTabs.lastIndex))
+                        if (released) activate(localTarget.roundToInt().coerceIn(0, glassTabs.lastIndex), fromDrag = true)
                     }
                 } finally {
                     if (!handedOff) holding = false

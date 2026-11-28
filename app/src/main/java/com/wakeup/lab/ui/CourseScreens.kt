@@ -1,8 +1,8 @@
 package com.wakeup.lab.ui
 
-import android.app.TimePickerDialog
 import android.graphics.Color
 import android.view.View
+import android.view.Gravity
 import android.widget.*
 import com.wakeup.lab.data.*
 import com.wakeup.lab.domain.*
@@ -29,14 +29,20 @@ internal fun MainActivity.newCourse(day: Int = 1, node: Int = 1, span: Int? = nu
 
 internal fun MainActivity.pickTime(value: String, onTime: (String) -> Unit) {
     val t = runCatching { LocalTime.parse(value) }.getOrDefault(LocalTime.of(8, 0))
-    TimePickerDialog(
-            this,
-            { _, h, m -> runCatching { onTime("%02d:%02d".format(h, m)) }.onFailure { error(it) } },
-            t.hour,
-            t.minute,
-            true,
-        )
-        .show()
+    val (sheet, body) = iosSheet("选择时间", wheelContent = true)
+    val gate = WheelSheetTouchGate(sheet.behavior)
+    val hour = IosWheel(this, "小时", 0, 23, t.hour, gate) { "%02d".format(it) }
+    val minute = IosWheel(this, "分钟", 0, 59, t.minute, gate) { "%02d".format(it) }
+    val wheels = row().apply { gravity = Gravity.CENTER_VERTICAL }
+    wheels.addView(hour, LinearLayout.LayoutParams(0, dp(228), 1f))
+    wheels.addView(text(":", 24f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(24), -1))
+    wheels.addView(minute, LinearLayout.LayoutParams(0, dp(228), 1f))
+    body.addView(wheels, LinearLayout.LayoutParams(-1, dp(250)).apply { topMargin = dp(16) })
+    body.sheetSave(this) {
+        val selected = LocalTime.of(hour.value, minute.value).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        runCatching { onTime(selected) }.onSuccess { sheet.dismiss() }.onFailure { error(it) }
+    }
+    sheet.present()
 }
 
 internal fun MainActivity.showColors(onColor: (String) -> Unit) {
