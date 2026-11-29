@@ -58,7 +58,17 @@ internal fun MainActivity.showReferenceImport() {
     }
     if (importMode == "html") {
         body.setting("查看 HTML 导入教程") { message("HTML 导入教程", description) }.id = R.id.tv_way
-        body.setting("课表自动识别", "支持周课表网格、课程列表及页面中的课程数据；导入前核对课程、节次和周数。")
+        body
+            .setting("教务类型", value = "自动识别") {
+                select("选择教务类型", listOf("自动识别", "正方", "强智", "青果", "树维", "URP")) { i ->
+                    schoolType = listOf("auto", "zf", "qz", "kingo_new", "shuwei_new", "urp")[i]
+                    body.findViewById<LinearLayout>(R.id.tv_type)?.let {
+                        (it.getChildAt(1) as? TextView)?.text =
+                            listOf("自动识别", "正方", "强智", "青果", "树维", "URP")[i]
+                    }
+                }
+            }
+            .id = R.id.tv_type
     }
     body.section("选择文件")
     val check =

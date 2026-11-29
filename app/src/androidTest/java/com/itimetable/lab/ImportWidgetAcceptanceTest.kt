@@ -9,7 +9,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
-import com.google.gson.JsonParser
 import com.itimetable.lab.data.*
 import com.itimetable.lab.domain.*
 import com.itimetable.lab.integration.*
@@ -218,7 +217,8 @@ class ImportWidgetAcceptanceTest {
                 val row = list.adapter.getView(0, null, list)
                 school = row.findViewById<TextView>(android.R.id.text1).text.toString()
                 assertTrue(school.isNotBlank())
-                assertTrue(row.findViewById<TextView>(android.R.id.text2).text.isNotBlank())
+                assertTrue(row is TextView)
+                assertNull(row.findViewById<TextView>(android.R.id.text2))
                 val search = all(a.root).filterIsInstance<EditText>().first { it.hint == "搜索学校" }
                 search.setText("不存在的学校xyz")
                 assertEquals(0, list.adapter.count)
@@ -591,36 +591,6 @@ class ImportWidgetAcceptanceTest {
                 }
                 refreshed
             }
-            s.onActivity { a ->
-                assertTrue(a.webView!!.settings.useWideViewPort)
-                assertTrue(a.webView!!.settings.loadWithOverviewMode)
-                assertFalse(a.webView!!.settings.userAgentString.contains("Android"))
-                a.webView!!.loadDataWithBaseURL(
-                    "https://courses.example/",
-                    """<html><head><meta charset="utf-8"></head><body><p>教务页面</p><iframe srcdoc='<table><tr><th>课程名称</th><th>星期</th><th>开始节数</th><th>结束节数</th><th>老师</th><th>地点</th><th>周数</th></tr><tr><td>页面课程</td><td>2</td><td>1</td><td>2</td><td>示例教师</td><td>A101</td><td>1-16</td></tr></table>'></iframe></body></html>""",
-                    "text/html",
-                    "utf-8",
-                    null,
-                )
-            }
-            var parsed: ParsedSchedule? = null
-            await("Original document capture ready") {
-                val latch = CountDownLatch(1)
-                val value = AtomicReference<String>()
-                s.onActivity { a ->
-                    a.webView!!.evaluateJavascript(
-                        a.assets.open("course-page.js").bufferedReader().use { it.readText() }
-                    ) {
-                        value.set(it)
-                        latch.countDown()
-                    }
-                }
-                assertTrue(latch.await(5, TimeUnit.SECONDS))
-                parsed =
-                    runCatching { Transfer.readHtml(JsonParser.parseString(value.get()).asString) }
-                        .getOrNull()
-                parsed?.courses?.singleOrNull()?.name == "页面课程"
-            }
             s.recreate()
             assertNotNull(device.wait(Until.findObject(By.text("手机")), 7000))
             s.onActivity {
@@ -631,14 +601,53 @@ class ImportWidgetAcceptanceTest {
             await("Mobile mode restored") {
                 runBlocking { repo.settings()[BrowserMode.KEY] == "false" }
             }
-            s.onActivity {
-                assertFalse(it.webView!!.settings.useWideViewPort)
-                assertFalse(it.webView!!.settings.userAgentString.contains("X11; Linux x86_64"))
-                it.webView!!.stopLoading()
-                it.previewImport(parsed!!)
+            s.onActivity { a ->
+                assertFalse(a.webView!!.settings.useWideViewPort)
+                assertFalse(a.webView!!.settings.userAgentString.contains("X11; Linux x86_64"))
+                val toolbar =
+                    all(a.glassScene)
+                        .filterIsInstance<com.google.android.material.appbar.MaterialToolbar>()
+                        .single()
+                assertEquals(
+                    "Only rc4 actions and desktop switch",
+                    setOf(1, 2, 4),
+                    (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it).itemId }.toSet(),
+                )
+                a.webView!!.loadDataWithBaseURL(
+                    "https://courses.example/",
+                    """<html><head><meta charset="utf-8"></head><body><p>教务页面</p><iframe srcdoc='<table><tr><th>课程名称</th><th>星期</th><th>开始节数</th><th>结束节数</th><th>老师</th><th>地点</th><th>周数</th></tr><tr><td>页面课程</td><td>2</td><td>1</td><td>2</td><td>示例教师</td><td>A101</td><td>1-16</td></tr></table>'></iframe></body></html>""",
+                    "text/html",
+                    "utf-8",
+                    null,
+                )
+            }
+            await("Embedded timetable document ready") {
+                val latch = CountDownLatch(1)
+                val value = AtomicReference<String>()
+                s.onActivity { a ->
+                    a.webView!!.evaluateJavascript(
+                        "document.querySelector('iframe')?.contentDocument?.querySelector('td')?.textContent"
+                    ) {
+                        value.set(it)
+                        latch.countDown()
+                    }
+                }
+                assertTrue(latch.await(5, TimeUnit.SECONDS))
+                value.get() == "\"页面课程\""
+            }
+            s.onActivity { a ->
+                val toolbar =
+                    all(a.glassScene)
+                        .filterIsInstance<com.google.android.material.appbar.MaterialToolbar>()
+                        .single()
+                toolbar.menu.performIdentifierAction(1, 0)
             }
             assertNotNull(device.wait(Until.findObject(By.text("导入预览")), 7000))
-            assertNotNull(device.findObject(By.desc("第一周的第一天 日期选择")))
+            s.onActivity { a ->
+                assertEquals("页面课程", a.lastPreview!!.courses.single().name)
+                assertEquals(1, a.lastPreview!!.courses.single().meetings.single().startNode)
+            }
+            assertNull(device.findObject(By.desc("第一周的第一天 日期选择")))
             shot("08-import-preview")
         }
     }

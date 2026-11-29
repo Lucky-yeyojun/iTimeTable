@@ -202,8 +202,7 @@ private fun decodeText(bytes: ByteArray): String {
 
 private fun MainActivity.parseContent(text: String, filename: String = ""): ParsedSchedule =
     when {
-        filename.endsWith(com.itimetable.lab.domain.compatibilityBackupSuffix(), true) ||
-            filename.endsWith(".itimetable_schedule", true) ||
+        filename.endsWith(com.itimetable.lab.domain.compatibilityBackupSuffix(), true) || filename.endsWith(".itimetable_schedule", true) ||
             text.lines().filter { it.isNotBlank() }.size == 5 && text.trimStart().startsWith("{") ->
             Transfer.readBackup(text)
         filename.endsWith(".html", true) || text.contains(Regex("(?i)<(html|table|!doctype)")) ->
@@ -225,30 +224,15 @@ internal fun MainActivity.previewImport(parsed: ParsedSchedule) {
     lastPreview = parsed
     val count = parsed.courses.sumOf { it.meetings.size }
     val description = buildString {
-        append("共 ${parsed.courses.size} 门课程，$count 个时间段\n共 ${parsed.maxWeek} 周\n\n")
+        append("共 ${parsed.courses.size} 门课程，$count 个时间段\n\n")
         append(
-            parsed.courses.take(10).joinToString("\n") {
-                "${it.name} · ${it.meetings.size} 个时间段\n" +
-                    it.meetings.take(2).joinToString("；") { m ->
-                        "周${Rules.dayNames[m.day-1]} ${m.startNode}–${m.startNode+m.step-1}节 · ${Rules.weekText(m)} ${m.room}"
-                    }
-            }
+            parsed.courses.take(10).joinToString("\n") { "${it.name} · ${it.meetings.size} 个时间段" }
         )
         if (parsed.courses.size > 10) append("\n……")
         if (parsed.warnings.isNotEmpty()) append("\n\n" + parsed.warnings.joinToString("\n"))
     }
-    val options = column()
-    fun bindDate() {
-        options.removeAllViews()
-        options.dateSetting("第一周的第一天", Rules.date(parsed.startDate)) { date ->
-            parsed.startDate = date.toString()
-            bindDate()
-        }
-    }
-    bindDate()
     MaterialAlertDialogBuilder(this)
         .setTitle("导入预览")
-        .setView(options)
         .setMessage(description)
         .setNegativeButton("取消", null)
         .setPositiveButton("新建课表导入") { _, _ -> commitImport(parsed, false) }
@@ -294,38 +278,9 @@ internal fun MainActivity.showSchools() {
         edit,
         LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(16), dp(10), dp(16), dp(16)) },
     )
-    val address =
-        EditText(this).apply {
-            hint = "输入教务系统网址（https://…）"
-            contentDescription = "学校网址输入"
-            setSingleLine()
-            inputType =
-                android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
-    root.addView(
-        address,
-        LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(20), 0, dp(20), 0) },
-    )
-    root.addView(
-        button("打开教务网址") {
-            val url = address.text.toString().trim().let { if ("://" in it) it else "https://$it" }
-            val uri = Uri.parse(url)
-            if (
-                uri.scheme !in listOf("https", "http") ||
-                    uri.host.isNullOrBlank() ||
-                    url.any { it.isWhitespace() }
-            ) {
-                address.error = "请输入有效的网址"
-            } else {
-                schoolName = "自定义教务系统"
-                schoolUrl = url
-                schoolType = ""
-                navigate("web")
-            }
-        },
-        LinearLayout.LayoutParams(-1, dp(44)).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) },
-    )
+    val address=EditText(this).apply { hint="输入教务系统网址（https://…）";contentDescription="学校网址输入";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+    root.addView(address,LinearLayout.LayoutParams(-1,dp(48)).apply {setMargins(dp(20),0,dp(20),0)})
+    root.addView(button("打开教务网址") { val url=address.text.toString().trim().let { if("://" in it) it else "https://$it" };val uri=Uri.parse(url);if(uri.scheme !in listOf("https","http") || uri.host.isNullOrBlank() || url.any {it.isWhitespace()}) {address.error="请输入有效的网址"} else {schoolName="自定义教务系统";schoolUrl=url;schoolType="";navigate("web")} },LinearLayout.LayoutParams(-1,dp(44)).apply {setMargins(dp(16),dp(4),dp(16),dp(12))})
     val all =
         runCatching {
                 JsonParser.parseString(
@@ -357,8 +312,7 @@ internal fun MainActivity.showSchools() {
         object :
             ArrayAdapter<String>(
                 this,
-                android.R.layout.simple_list_item_2,
-                android.R.id.text1,
+                android.R.layout.simple_list_item_1,
                 all.map { it.get("name").asString }.toMutableList(),
             ) {
             override fun getView(
@@ -367,29 +321,9 @@ internal fun MainActivity.showSchools() {
                 parent: android.view.ViewGroup,
             ): android.view.View =
                 super.getView(position, convertView, parent).apply {
-                    val school = shown[position]
-                    findViewById<TextView>(android.R.id.text1).apply {
-                        text = school.get("name").asString
-                        textSize = 16f
-                        setTextColor(ink(0xff202128.toInt()))
-                    }
-                    findViewById<TextView>(android.R.id.text2).apply {
-                        val type =
-                            school.get("type")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        text =
-                            when {
-                                type.startsWith("zf") -> "正方教务"
-                                type.startsWith("qz") -> "强智教务"
-                                type.contains("kingo") || type == "kg_zx" -> "青果教务"
-                                type.contains("shuwei") -> "树维教务"
-                                type.startsWith("urp") -> "URP 教务"
-                                type == "jz" -> "金智教务"
-                                else -> "学校教务"
-                            }
-                        textSize = 12f
-                        setTextColor(ink(0xff858896.toInt()))
-                    }
-                    minimumHeight = dp(64)
+                    (this as TextView).textSize = 16f
+                    setTextColor(ink(0xff202128.toInt()))
+                    minimumHeight = dp(54)
                 }
         }
     list.adapter = adapter
@@ -426,28 +360,20 @@ internal fun MainActivity.showWeb() {
             setNavigationIcon(com.itimetable.lab.R.drawable.ic_arrow_back_black_24)
             setNavigationOnClickListener { back() }
             menu.add(0, 1, 0, "导入").setShowAsAction(2)
-            menu.add(0, 2, 1, "打开网址").setShowAsAction(1)
-            menu.add(0, 3, 2, "刷新页面")
-            menu.add(0, 4, 3, if (desktop) "手机" else "桌面").apply {
+            menu.add(0, 2, 1, "打开网址").setShowAsAction(2)
+            menu.add(0, 4, 2, if (desktop) "手机" else "桌面").apply {
                 isCheckable = true
                 isChecked = desktop
                 setShowAsAction(2)
             }
             setOnMenuItemClickListener { item ->
-                if (item.itemId == 3) {
-                    webView?.reload()
-                    return@setOnMenuItemClickListener true
-                }
                 if (item.itemId == 4) {
                     desktop = !desktop
                     item.isChecked = desktop
                     item.title = if (desktop) "手机" else "桌面"
                     webView?.let { web ->
                         web.settings.userAgentString =
-                            if (desktop)
-                                BrowserMode.desktopAgent(
-                                    WebSettings.getDefaultUserAgent(this@showWeb)
-                                )
+                            if (desktop) BrowserMode.desktopAgent(WebSettings.getDefaultUserAgent(this@showWeb))
                             else WebSettings.getDefaultUserAgent(this@showWeb)
                         web.settings.useWideViewPort = desktop
                         web.settings.loadWithOverviewMode = desktop
@@ -479,11 +405,9 @@ internal fun MainActivity.showWeb() {
                     }
                     return@setOnMenuItemClickListener true
                 }
-                val activeWeb = webView
-                activeWeb?.evaluateJavascript(
-                    assets.open("course-page.js").bufferedReader().use { it.readText() }
+                webView?.evaluateJavascript(
+                    "(function(){var h=document.documentElement.outerHTML;for(var i=0;i<frames.length;i++){try{h+='\\n'+frames[i].document.documentElement.outerHTML;}catch(e){}}return h;})()"
                 ) { json ->
-                    if (webView !== activeWeb || screen != "web") return@evaluateJavascript
                     runCatching { JsonParser.parseString(json).asString }
                         .onSuccess { parseText(it) }
                         .onFailure { error(it) }

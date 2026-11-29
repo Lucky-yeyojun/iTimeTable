@@ -291,6 +291,21 @@ class MainActivity : AppCompatActivity() {
         first { it != null }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val browser = webView
+        if (screen == "web" && browser != null) {
+            // Keep the live document, including POST navigation, session storage and form state.
+            androidx.core.view.ViewCompat.requestApplyInsets(glassScene)
+            browser.requestLayout()
+            browser.invalidate()
+            glassScene.refreshBackdrop()
+        } else {
+            // Other screens retain their existing resource and saved-draft recreation behavior.
+            recreate()
+        }
+    }
+
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("screen", screen)
