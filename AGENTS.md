@@ -1,6 +1,7 @@
 # Development workflow
 
 At the start of a new chat, read `docs/DEVELOPMENT_HANDOFF.txt`, inspect current Git status and recent commits, and reconcile the recorded baseline with any newer changes before editing.
+Read `docs/DEVELOPMENT_HISTORY.txt` for the reasons behind earlier decisions; the handoff and current user instructions take precedence over superseded historical requests.
 
 For every repair or improvement:
 

@@ -4,7 +4,7 @@ iTimeTable 开发交接
 1. 开始下一轮之前
 
 本文件所有项目路径均以 Git 仓库根目录为基准，不依赖宿主机盘符和用户名。
-先阅读本项目 AGENTS.md、本文件、CHANGELOG.md、docs/VALIDATION-1.4.0-rc4.md 和 docs/RELEASING.md。
+先阅读本项目 AGENTS.md、本文件、docs/DEVELOPMENT_HISTORY.txt、CHANGELOG.md、docs/VALIDATION-1.4.0-rc4.md 和 docs/RELEASING.md。
 检查 git status、当前分支和最近提交，再读取相关实现。本文件是阶段记录；后来的代码、明确用户指令和验证证据优先。
 维护中的 Android 应用及 Git 仓库是本目录。若从外层工作区打开，应用位于 publication/iTimeTable；不要修改外层旧 app 来替代这里的代码。
 
