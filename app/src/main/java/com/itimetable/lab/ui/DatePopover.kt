@@ -39,7 +39,7 @@ internal fun MainActivity.showDatePopover(anchor: View, selected: LocalDate, act
         setPadding(dp(14), dp(12), dp(14), dp(14))
         background = rounded(if (darkTheme()) 0xf5262730.toInt() else 0xfafafafd.toInt(), dp(28).toFloat())
     }
-    val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(body) }
+    val scroll = InsetScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(body) }
     panel.addView(scroll, FrameLayout.LayoutParams(-1, -2))
     val popup = PopupWindow(panel, width, -2, true).apply {
         isOutsideTouchable = true

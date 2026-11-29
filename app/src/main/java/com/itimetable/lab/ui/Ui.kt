@@ -116,7 +116,7 @@ fun LinearLayout.section(title: String) {
             .apply {
                 setPadding(
                     context.dp(16),
-                    context.dp(if (title.isBlank()) 8 else 25),
+                    context.dp(if (title.isBlank()) 7 else 20),
                     context.dp(16),
                     context.dp(8),
                 )
@@ -138,8 +138,8 @@ fun LinearLayout.setting(
         previous.background = groupBackground(previousTag?.second == true, false)
     val outer =
         context.row().apply {
-            minimumHeight = context.dp(56)
-            setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(12))
+            minimumHeight = context.dp(52)
+            setPadding(context.dp(16), context.dp(10), context.dp(16), context.dp(10))
             background = groupBackground(first, true)
             tag = "setting_row" to first
         }

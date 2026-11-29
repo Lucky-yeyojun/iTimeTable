@@ -48,6 +48,7 @@ class ImportWidgetAcceptanceTest {
             "widgetStyle.week",
             "widgetStyle.day",
             "widgetStyle.courseDay",
+            BrowserMode.KEY,
         )
 
     private fun all(view: View): List<View> =
@@ -97,6 +98,7 @@ class ImportWidgetAcceptanceTest {
         repo.setting("theme", "浅色")
         repo.setting("liquidGlass", "true")
         repo.setting("mergeAgendaCourses", "false")
+        repo.setting(BrowserMode.KEY, "false")
         repo.setting(
             "widgetStyle.week",
             repo.gson.toJson(WidgetStyles.get(emptyMap(), "week").copy(hideUntimedRows = false)),
@@ -536,36 +538,73 @@ class ImportWidgetAcceptanceTest {
             assertNotNull(device.findObject(By.text("合并日程与课程")))
             shot("07-display-settings")
             s.onActivity { it.openGlassTab("settings") }
-            device.findObject(By.text("提醒设置")).click()
+            s.onActivity { a ->
+                val target =
+                    all(a.root).filterIsInstance<TextView>().first { it.text.toString() == "提醒设置" }
+                val xy = IntArray(2)
+                target.getLocationOnScreen(xy)
+                a.root.findViewWithTag<ScrollView>("page_scroll").scrollBy(0, xy[1] - a.dp(128))
+            }
+            device.wait(Until.findObject(By.text("提醒设置")), 5000)!!.click()
             assertNotNull(device.wait(Until.findObject(By.text("提醒声音与震感")), 7000))
             assertNotNull(device.findObject(By.text("课程提醒")))
             s.onActivity { it.openGlassTab("settings") }
-            device.findObject(By.text("导入、备份与导出")).click()
+            instrument.waitForIdleSync()
+            s.onActivity { a ->
+                val target =
+                    all(a.root).filterIsInstance<TextView>().first {
+                        it.text.toString() == "导入、备份与导出"
+                    }
+                val xy = IntArray(2)
+                target.getLocationOnScreen(xy)
+                a.root.findViewWithTag<ScrollView>("page_scroll").scrollBy(0, xy[1] - a.dp(128))
+            }
+            val dataEntry = device.wait(Until.findObject(By.text("导入、备份与导出")), 5000)
+            assertNotNull(dataEntry)
+            dataEntry!!.click()
             assertNotNull(device.wait(Until.findObject(By.text("教务与文件导入")), 7000))
             assertNotNull(device.findObject(By.text("备份与导出")))
         }
     }
 
     @Test
-    fun livePageCaptureReadsRuntimeCoursesAndNestedFramesLocally() {
+    fun originalHtmlImportAndDesktopModeWorkInTheActualBrowser() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             home(s)
-            val html =
-                """<html><head><meta charset="utf-8"></head><body><p>课程列表</p><script>window.courseList=JSON.parse('[{"kcmc":"动态课程","xqj":2,"jcs":"1-2","zcd":"1-16"}]');</script><iframe srcdoc='<script>window.kbList=[{"kcmc":"嵌入课程","xqj":3,"jcs":"3-4","zcd":"1-8"}];</script>'></iframe></body></html>"""
             s.onActivity { a ->
                 a.schoolName = "课程页面"
                 a.schoolUrl = ""
                 a.navigate("web")
+            }
+            assertNotNull(device.wait(Until.findObject(By.text("桌面")), 7000))
+            lateinit var originalWeb: android.webkit.WebView
+            s.onActivity { originalWeb = it.webView!! }
+            device.findObject(By.text("桌面")).click()
+            await("Desktop mode saved") {
+                runBlocking { repo.settings()[BrowserMode.KEY] == "true" }
+            }
+            await("Browser survives a background data refresh") {
+                var refreshed = false
+                s.onActivity {
+                    refreshed = it.data.settings[BrowserMode.KEY] == "true"
+                    assertSame(originalWeb, it.webView)
+                }
+                refreshed
+            }
+            s.onActivity { a ->
+                assertTrue(a.webView!!.settings.useWideViewPort)
+                assertTrue(a.webView!!.settings.loadWithOverviewMode)
+                assertFalse(a.webView!!.settings.userAgentString.contains("Android"))
                 a.webView!!.loadDataWithBaseURL(
                     "https://courses.example/",
-                    html,
+                    """<html><head><meta charset="utf-8"></head><body><p>教务页面</p><iframe srcdoc='<table><tr><th>课程名称</th><th>星期</th><th>开始节数</th><th>结束节数</th><th>老师</th><th>地点</th><th>周数</th></tr><tr><td>页面课程</td><td>2</td><td>1</td><td>2</td><td>示例教师</td><td>A101</td><td>1-16</td></tr></table>'></iframe></body></html>""",
                     "text/html",
                     "utf-8",
                     null,
                 )
             }
             var parsed: ParsedSchedule? = null
-            await("page snapshot ready") {
+            await("Original document capture ready") {
                 val latch = CountDownLatch(1)
                 val value = AtomicReference<String>()
                 s.onActivity { a ->
@@ -578,14 +617,26 @@ class ImportWidgetAcceptanceTest {
                 }
                 assertTrue(latch.await(5, TimeUnit.SECONDS))
                 parsed =
-                    runCatching {
-                            CoursePageImport.read(JsonParser.parseString(value.get()).asString)
-                        }
+                    runCatching { Transfer.readHtml(JsonParser.parseString(value.get()).asString) }
                         .getOrNull()
-                parsed?.courses?.size == 2
+                parsed?.courses?.singleOrNull()?.name == "页面课程"
             }
-            assertEquals(setOf("动态课程", "嵌入课程"), parsed!!.courses.map { it.name }.toSet())
-            s.onActivity { it.previewImport(parsed!!) }
+            s.recreate()
+            assertNotNull(device.wait(Until.findObject(By.text("手机")), 7000))
+            s.onActivity {
+                assertTrue(it.webView!!.settings.userAgentString.contains("X11; Linux x86_64"))
+                it.webView!!.stopLoading()
+            }
+            device.findObject(By.text("手机")).click()
+            await("Mobile mode restored") {
+                runBlocking { repo.settings()[BrowserMode.KEY] == "false" }
+            }
+            s.onActivity {
+                assertFalse(it.webView!!.settings.useWideViewPort)
+                assertFalse(it.webView!!.settings.userAgentString.contains("X11; Linux x86_64"))
+                it.webView!!.stopLoading()
+                it.previewImport(parsed!!)
+            }
             assertNotNull(device.wait(Until.findObject(By.text("导入预览")), 7000))
             assertNotNull(device.findObject(By.desc("第一周的第一天 日期选择")))
             shot("08-import-preview")

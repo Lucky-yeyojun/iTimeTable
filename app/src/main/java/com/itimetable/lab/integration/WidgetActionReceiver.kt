@@ -51,12 +51,14 @@ class WidgetActionReceiver : BroadcastReceiver() {
             context.sendBroadcast(
                 Intent(context, AgendaCompletionReceiver::class.java)
                     .putExtra("eventId", intent.getLongExtra("eventId", -1))
+                    .putExtra("occurrenceDate", intent.getStringExtra("occurrenceDate"))
             )
         else if (intent.hasExtra("agendaOpenId"))
             context.startActivity(
                 Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("agendaEventId", intent.getLongExtra("agendaOpenId", -1))
+                    .putExtra("agendaStart", intent.getLongExtra("agendaStart", 0))
             )
         else
             context.startActivity(

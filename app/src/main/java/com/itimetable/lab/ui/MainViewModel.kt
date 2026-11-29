@@ -10,12 +10,12 @@ import com.itimetable.lab.integration.SystemRefresh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val repository = (app as LabApplication).repository
@@ -25,19 +25,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mutations = Mutex()
     private val systemUpdates = Mutex()
     private var reloadJob: Job? = null
+    private var reloadRequested = false
 
     init {
         reload()
     }
 
     fun reload() {
+        reloadRequested = true
         if (reloadJob?.isActive == true) return
-        reloadJob = viewModelScope.launch {
-            try {
-                mutations.withLock { mutable.value = withContext(Dispatchers.IO) { repository.snapshot() } }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error.value = failure.message ?: "数据读取失败" }
-        }
+        reloadJob =
+            viewModelScope.launch {
+                try {
+                    do {
+                        reloadRequested = false
+                        mutations.withLock {
+                            mutable.value = withContext(Dispatchers.IO) { repository.snapshot() }
+                        }
+                    } while (reloadRequested)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    error.value = failure.message ?: "数据读取失败"
+                }
+            }
     }
 
     fun change(refresh: RefreshScope = RefreshScope.ALL, action: suspend Repository.() -> Unit) {
@@ -47,11 +58,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     repository.action()
                     mutable.value = withContext(Dispatchers.IO) { repository.snapshot() }
                 }
-                if (refresh != RefreshScope.NONE) systemUpdates.withLock {
-                    SystemRefresh.update(getApplication(), mutable.value, reminders = refresh == RefreshScope.ALL)
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error.value = failure.message ?: "操作失败" }
+                if (refresh != RefreshScope.NONE)
+                    systemUpdates.withLock {
+                        SystemRefresh.update(
+                            getApplication(),
+                            mutable.value,
+                            reminders = refresh == RefreshScope.ALL,
+                        )
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error.value = failure.message ?: "操作失败"
+            }
         }
     }
 }

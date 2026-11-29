@@ -52,7 +52,7 @@ internal fun MainActivity.showReferenceEditor() {
                 dp(100))
             .coerceAtLeast(dp(220))
     val scroll =
-        object : ScrollView(this) {
+        object : InsetScrollView(this) {
                 override fun onMeasure(w: Int, h: Int) {
                     val cap =
                         if (View.MeasureSpec.getMode(h) == View.MeasureSpec.UNSPECIFIED) maxBody

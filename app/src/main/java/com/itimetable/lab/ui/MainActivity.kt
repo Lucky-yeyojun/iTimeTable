@@ -11,8 +11,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.gson.Gson
@@ -52,19 +52,29 @@ class MainActivity : AppCompatActivity() {
     internal var editorSheet: BottomSheetDialog? = null
     internal var agendaSheet: BottomSheetDialog? = null
     internal var agendaDraft = AgendaDraft()
-    internal var courseDraftBaseline:String?=null
-    internal var agendaDraftBaseline:String?=null
+    internal var courseDraftBaseline: String? = null
+    internal var agendaDraftBaseline: String? = null
     internal var agendaEditingId = 0L
     internal var agendaDate: LocalDate = LocalDate.now()
+    internal var agendaCompletedExpanded = true
+    internal var agendaAnimateNext = false
+    internal val agendaMovePositions = mutableMapOf<String, Int>()
+    private var knownAgendaToday = LocalDate.now()
     internal var agendaPermissionRefresh: (() -> Unit)? = null
-    internal val reminderRingtonePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == RESULT_OK) handlePickedReminderSound(it.data)
-    }
+    internal val reminderRingtonePicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode == RESULT_OK) handlePickedReminderSound(it.data)
+        }
     internal var datePopover: PopupWindow? = null
-    internal val agendaNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        agendaPermissionRefresh?.invoke()
-        lifecycleScope.launch { withContext(Dispatchers.IO) { com.itimetable.lab.integration.AgendaScheduler.reschedule(this@MainActivity) } }
-    }
+    internal val agendaNotificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            agendaPermissionRefresh?.invoke()
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) {
+                    com.itimetable.lab.integration.AgendaScheduler.reschedule(this@MainActivity)
+                }
+            }
+        }
     internal var themeSheet: BottomSheetDialog? = null
     internal var themePickerOpen = false
     internal var themeRefresh: (() -> Unit)? = null
@@ -136,10 +146,16 @@ class MainActivity : AppCompatActivity() {
                 }
             editingId = it.getLong("courseId")
             agendaEditingId = it.getLong("agendaId")
-            courseDraftBaseline=it.getString("courseDraftBaseline")
-            agendaDraftBaseline=it.getString("agendaDraftBaseline")
-            agendaDraft = runCatching { Gson().fromJson(it.getString("agendaDraft"), AgendaDraft::class.java) }.getOrNull() ?: AgendaDraft()
-            agendaDate = runCatching { LocalDate.parse(it.getString("agendaDate")) }.getOrDefault(LocalDate.now())
+            courseDraftBaseline = it.getString("courseDraftBaseline")
+            agendaDraftBaseline = it.getString("agendaDraftBaseline")
+            agendaDraft =
+                runCatching {
+                        Gson().fromJson(it.getString("agendaDraft"), AgendaDraft::class.java)
+                    }
+                    .getOrNull() ?: AgendaDraft()
+            agendaDate =
+                runCatching { LocalDate.parse(it.getString("agendaDate")) }
+                    .getOrDefault(LocalDate.now())
             draft =
                 runCatching { Gson().fromJson(it.getString("draft"), CourseDraft::class.java) }
                     .getOrDefault(CourseDraft())
@@ -148,6 +164,9 @@ class MainActivity : AppCompatActivity() {
             schoolName = it.getString("schoolName", "")
             schoolUrl = it.getString("schoolUrl", "")
             schoolType = it.getString("schoolType", "")
+            agendaCompletedExpanded = it.getBoolean("agendaCompletedExpanded", true)
+            knownAgendaToday =
+                it.getString("knownAgendaToday")?.let(LocalDate::parse) ?: LocalDate.now()
             widgetStyleKind = it.getString("widgetStyleKind", "week")
             pendingFilename = it.getString("pendingFilename", "")
             pendingExport =
@@ -169,29 +188,58 @@ class MainActivity : AppCompatActivity() {
                 }
             },
         )
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { com.itimetable.lab.integration.AgendaCompletion.changes.collect { vm.reload() } } }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                com.itimetable.lab.integration.AgendaAlarmService.state.collect { if (screen == "agenda" && ::data.isInitialized) render() }
+                com.itimetable.lab.integration.AgendaCompletion.changes.collect {
+                    val today = LocalDate.now()
+                    if (knownAgendaToday != today) {
+                        if (agendaDate == knownAgendaToday) agendaDate = today
+                        knownAgendaToday = today
+                        if (::data.isInitialized && screen == "agenda") render()
+                    }
+                    vm.reload()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.itimetable.lab.integration.AgendaAlarmService.state.collect {
+                    if (screen == "agenda" && ::data.isInitialized) render()
+                }
             }
         }
         lifecycleScope.launch {
             vm.state.collect { snapshot ->
                 if (snapshot != null) {
                     data = snapshot
-                    com.itimetable.lab.integration.ReminderFeedback.cache(this@MainActivity, snapshot.settings)
+                    val today = LocalDate.now()
+                    if (knownAgendaToday != today && agendaDate == knownAgendaToday)
+                        agendaDate = today
+                    knownAgendaToday = today
+                    com.itimetable.lab.integration.ReminderFeedback.cache(
+                        this@MainActivity,
+                        snapshot.settings,
+                    )
                     if (intent.hasExtra("agendaEventId")) {
                         val at = intent.getLongExtra("agendaStart", 0L)
-                        if (at > 0) agendaDate = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        intent.removeExtra("agendaEventId"); intent.removeExtra("agendaStart")
-                        screen = "agenda"; history.clear()
+                        if (at > 0)
+                            agendaDate =
+                                java.time.Instant.ofEpochMilli(at)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .toLocalDate()
+                        intent.removeExtra("agendaEventId")
+                        intent.removeExtra("agendaStart")
+                        screen = "agenda"
+                        history.clear()
                     }
                     val widgetTable = intent.getLongExtra("widgetTable", -1L)
                     if (widgetTable >= 0) {
                         intent.removeExtra("widgetTable")
                         if (
-                            screen != "editor" && screen != "agendaEditor" &&
-                            data.tables.any { it.id == widgetTable } && data.table.id != widgetTable
+                            screen != "editor" &&
+                                screen != "agendaEditor" &&
+                                data.tables.any { it.id == widgetTable } &&
+                                data.table.id != widgetTable
                         ) {
                             selectedWeek = 0
                             vm.change { setting("currentTable", widgetTable.toString()) }
@@ -227,7 +275,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        if (intent?.data != null && intent.action !in listOf("itimetable.OPEN_AGENDA", "add_schedule", "add_course")) {
+        if (
+            intent?.data != null &&
+                intent.action !in listOf("itimetable.OPEN_AGENDA", "add_schedule", "add_course")
+        ) {
             importMode = "backup"
             lifecycleScope.launch {
                 vm.state.firstNotNull()
@@ -248,9 +299,11 @@ class MainActivity : AppCompatActivity() {
         out.putBoolean("themePickerOpen", themePickerOpen)
         out.putLong("courseId", editingId)
         out.putLong("agendaId", agendaEditingId)
-        out.putString("courseDraftBaseline",courseDraftBaseline)
-        out.putString("agendaDraftBaseline",agendaDraftBaseline)
+        out.putString("courseDraftBaseline", courseDraftBaseline)
+        out.putString("agendaDraftBaseline", agendaDraftBaseline)
         out.putString("agendaDate", agendaDate.toString())
+        out.putBoolean("agendaCompletedExpanded", agendaCompletedExpanded)
+        out.putString("knownAgendaToday", knownAgendaToday.toString())
         out.putString("agendaDraft", Gson().toJson(agendaDraft))
         out.putString("draft", Gson().toJson(draft))
         out.putStringArrayList("history", ArrayList(history))
@@ -265,8 +318,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        datePopover?.dismiss(); datePopover = null
-        agendaSheet?.setOnDismissListener(null); agendaSheet?.dismiss(); agendaSheet = null
+        datePopover?.dismiss()
+        datePopover = null
+        agendaSheet?.setOnDismissListener(null)
+        agendaSheet?.dismiss()
+        agendaSheet = null
         agendaPermissionRefresh = null
         editorSheet?.setOnDismissListener(null)
         editorSheet?.dismiss()
@@ -284,43 +340,73 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch { com.itimetable.lab.integration.AgendaCompletion.reconcile(this@MainActivity) }
+        lifecycleScope.launch {
+            com.itimetable.lab.integration.AgendaCompletion.reconcile(this@MainActivity)
+        }
         vm.reload()
         agendaPermissionRefresh?.invoke()
-        lifecycleScope.launch { withContext(Dispatchers.IO) { com.itimetable.lab.integration.AgendaScheduler.reschedule(this@MainActivity) } }
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                com.itimetable.lab.integration.AgendaScheduler.reschedule(this@MainActivity)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::data.isInitialized) {
-            val wanted=intent.getLongExtra("widgetTable",-1)
-            if(screen!="editor" && screen!="agendaEditor" && wanted>=0 && wanted!=data.table.id && data.tables.any {it.id==wanted}) {
-                vm.change {setting("currentTable",wanted.toString())}
+            val wanted = intent.getLongExtra("widgetTable", -1)
+            if (
+                screen != "editor" &&
+                    screen != "agendaEditor" &&
+                    wanted >= 0 &&
+                    wanted != data.table.id &&
+                    data.tables.any { it.id == wanted }
+            ) {
+                vm.change { setting("currentTable", wanted.toString()) }
             } else handleWidgetCreate(intent)
         }
         if (intent.hasExtra("agendaEventId")) {
             val at = intent.getLongExtra("agendaStart", 0L)
-            if (at > 0) agendaDate = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            intent.removeExtra("agendaEventId"); intent.removeExtra("agendaStart")
-            if (screen != "agendaEditor" && screen != "editor") { screen = "agenda"; history.clear(); render() }
+            if (at > 0)
+                agendaDate =
+                    java.time.Instant.ofEpochMilli(at)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+            intent.removeExtra("agendaEventId")
+            intent.removeExtra("agendaStart")
+            if (screen != "agendaEditor" && screen != "editor") {
+                screen = "agenda"
+                history.clear()
+                render()
+            }
         }
     }
 
     private fun handleWidgetCreate(message: Intent) {
-        val agenda = message.action == "add_schedule" || message.getBooleanExtra("widgetCreateAgenda", false)
-        val course = message.action == "add_course" || message.getBooleanExtra("widgetCreateCourse", false)
+        val agenda =
+            message.action == "add_schedule" || message.getBooleanExtra("widgetCreateAgenda", false)
+        val course =
+            message.action == "add_course" || message.getBooleanExtra("widgetCreateCourse", false)
         if (!agenda && !course) return
-        message.removeExtra("widgetCreateAgenda"); message.removeExtra("widgetCreateCourse")
-        message.action = null; message.data = null
+        message.removeExtra("widgetCreateAgenda")
+        message.removeExtra("widgetCreateCourse")
+        message.action = null
+        message.data = null
         // A repeated launcher action must never replace an open, unsaved form.
-        if (screen == "agendaEditor" || screen == "editor") {message.removeExtra("widgetTable");return}
+        if (screen == "agendaEditor" || screen == "editor") {
+            message.removeExtra("widgetTable")
+            return
+        }
         if (agenda) newAgenda() else newCourse()
     }
 
     internal fun navigate(destination: String) {
-        if(destination=="editor" && screen!="editor") courseDraftBaseline=Gson().toJson(draft)
-        if(destination=="agendaEditor" && screen!="agendaEditor") agendaDraftBaseline=Gson().toJson(agendaDraft)
+        if (destination == "editor" && screen != "editor")
+            courseDraftBaseline = Gson().toJson(draft)
+        if (destination == "agendaEditor" && screen != "agendaEditor")
+            agendaDraftBaseline = Gson().toJson(agendaDraft)
         clockJob?.cancel()
         history.add(screen)
         scrollPositions.remove(destination)
@@ -359,8 +445,17 @@ class MainActivity : AppCompatActivity() {
 
     internal fun render() {
         if (!::data.isInitialized) return
-        datePopover?.dismiss(); datePopover = null
-        if (screen != "agendaEditor") { agendaSheet?.setOnDismissListener(null); agendaSheet?.dismiss(); agendaSheet = null; agendaPermissionRefresh = null }
+        // Background agenda updates must not recreate an authenticated browser page.
+        if (screen == "web" && renderedScreen == "web" && webView?.isAttachedToWindow == true)
+            return
+        datePopover?.dismiss()
+        datePopover = null
+        if (screen != "agendaEditor") {
+            agendaSheet?.setOnDismissListener(null)
+            agendaSheet?.dismiss()
+            agendaSheet = null
+            agendaPermissionRefresh = null
+        }
         if (screen != "editor") {
             editorSheet?.setOnDismissListener(null)
             editorSheet?.dismiss()
@@ -378,6 +473,11 @@ class MainActivity : AppCompatActivity() {
             scrollPositions[renderedScreen] =
                 (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.scrollY ?: 0
         val oldScroll = scrollPositions[screen] ?: 0
+        if (renderedScreen == "agenda" && screen == "agenda") captureAgendaPositions()
+        else {
+            agendaAnimateNext = false
+            agendaMovePositions.clear()
+        }
         renderedScreen = screen
         if (screen != "web") {
             webView?.destroy()
@@ -410,6 +510,7 @@ class MainActivity : AppCompatActivity() {
             "remindersHub" -> showRemindersHub()
             "dataHub" -> showDataHub()
             "agenda" -> showAgenda()
+            "agendaSettings" -> showAgendaSettings()
             "agendaEditor" -> showAgendaEditor()
             "glassSettings" -> showGlassSettings()
             "generalSettings" -> showGeneralSettings()
@@ -456,19 +557,36 @@ class MainActivity : AppCompatActivity() {
                 .format(DateTimeFormatter.ofPattern("M月d日"))
     }
 
-    internal fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    internal fun toast(text: String) {
+        if (::glassScene.isInitialized) notice(text)
+        else Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
 
     internal fun saveStyle(block: Style.() -> Unit) {
         val tableId = data.table.id
-        vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) { updateStyle(tableId, block) }
+        vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {
+            updateStyle(tableId, block)
+        }
     }
 
     internal fun setOption(key: String, value: String) {
-        val refresh = when {
-            key in setOf("liquidGlass", "reduceMotion", "reduceTransparency", "bottomSpace", "showEmpty", "emptyImage", "clockSeconds", "clock12") -> com.itimetable.lab.integration.RefreshScope.NONE
-            key == "theme" || key.startsWith("widget") -> com.itimetable.lab.integration.RefreshScope.WIDGETS
-            else -> com.itimetable.lab.integration.RefreshScope.ALL
-        }
+        val refresh =
+            when {
+                key in
+                    setOf(
+                        "liquidGlass",
+                        "reduceMotion",
+                        "reduceTransparency",
+                        "bottomSpace",
+                        "showEmpty",
+                        "emptyImage",
+                        "clockSeconds",
+                        "clock12",
+                    ) -> com.itimetable.lab.integration.RefreshScope.NONE
+                key == "theme" || key.startsWith("widget") ->
+                    com.itimetable.lab.integration.RefreshScope.WIDGETS
+                else -> com.itimetable.lab.integration.RefreshScope.ALL
+            }
         vm.change(refresh) { setting(key, value) }
     }
 
@@ -518,7 +636,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         body.addView(
-            ScrollView(this).apply {
+            InsetScrollView(this).apply {
                 addView(list)
                 isVerticalScrollBarEnabled = false
             },
@@ -570,10 +688,37 @@ class MainActivity : AppCompatActivity() {
                 data,
                 selectedWeek,
                 { courses ->
-                    if (courses.size == 1) { val c=courses.first();if(c.course.id<0) data.agendaEvents.firstOrNull {it.id == -c.course.id}?.let {agendaDate=Rules.courseDate(data.table.startDate,selectedWeek,c.sessions.first().meeting.day);showAgendaDetail(it)} else showCourse(c) }
-                    else
+                    if (courses.size == 1) {
+                        val c = courses.first()
+                        if (c.course.id < 0)
+                            data.agendaEvents
+                                .firstOrNull { it.id == -c.course.id }
+                                ?.let {
+                                    agendaDate =
+                                        Rules.courseDate(
+                                            data.table.startDate,
+                                            selectedWeek,
+                                            c.sessions.first().meeting.day,
+                                        )
+                                    showAgendaDetail(it)
+                                }
+                        else showCourse(c)
+                    } else
                         select("重叠课程", courses.map { it.course.name }) { i ->
-                            val c=courses[i];if(c.course.id<0) data.agendaEvents.firstOrNull {it.id == -c.course.id}?.let {agendaDate=Rules.courseDate(data.table.startDate,selectedWeek,c.sessions.first().meeting.day);showAgendaDetail(it)} else showCourse(c)
+                            val c = courses[i]
+                            if (c.course.id < 0)
+                                data.agendaEvents
+                                    .firstOrNull { it.id == -c.course.id }
+                                    ?.let {
+                                        agendaDate =
+                                            Rules.courseDate(
+                                                data.table.startDate,
+                                                selectedWeek,
+                                                c.sessions.first().meeting.day,
+                                            )
+                                        showAgendaDetail(it)
+                                    }
+                            else showCourse(c)
                         }
                 },
                 { d, n -> newCourse(d, n) },

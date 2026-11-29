@@ -216,7 +216,7 @@ internal fun MainActivity.chooseWeeks(m: Meeting, onSave: () -> Unit) {
     refreshQuick()
     body.addView(quick)
     val scroll =
-        ScrollView(this).apply {
+        InsetScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(grid)
         }

@@ -86,7 +86,7 @@ internal fun MainActivity.showDateCourses(date: LocalDate) {
                 dp(220))
             .coerceAtLeast(dp(140))
     val scroll =
-        object : ScrollView(this) {
+        object : InsetScrollView(this) {
                 override fun onMeasure(w: Int, h: Int) {
                     super.onMeasure(
                         w,

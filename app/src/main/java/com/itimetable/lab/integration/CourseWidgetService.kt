@@ -28,6 +28,8 @@ class CourseWidgetService : RemoteViewsService() {
         val heading: Boolean = false,
         val eventId: Long = 0,
         val done: Boolean = false,
+        val occurrenceDate: String = "",
+        val occurrenceStart: Long = 0,
         val sort: Int = Int.MAX_VALUE,
         val start: String = "",
     )
@@ -198,9 +200,13 @@ class CourseWidgetService : RemoteViewsService() {
                                             snapshot.agendaTags.firstOrNull {
                                                 it.id == event.details.tagId
                                             }
-                                        val done =
-                                            AgendaCompletion.due(snapshot.settings, event.id) !=
-                                                null
+                                        val completion =
+                                            snapshot.completion(
+                                                event.id,
+                                                occurrence.start.toLocalDate(),
+                                            )
+                                        if (completion?.hidden == true) return@forEach
+                                        val done = completion != null
                                         val time =
                                             if (event.details.allDay) "全天"
                                             else
@@ -215,6 +221,10 @@ class CourseWidgetService : RemoteViewsService() {
                                                     .getOrDefault(0xff3760e8.toInt()),
                                                 eventId = event.id,
                                                 done = done,
+                                                occurrenceDate =
+                                                    occurrence.start.toLocalDate().toString(),
+                                                occurrenceStart =
+                                                    occurrence.start.toInstant().toEpochMilli(),
                                                 sort =
                                                     if (event.details.allDay) -1
                                                     else
@@ -227,7 +237,10 @@ class CourseWidgetService : RemoteViewsService() {
                                             )
                                     }
                             }
-                        val ordered = list.subList(dayBegin, list.size).sortedBy { it.sort }
+                        val ordered =
+                            list
+                                .subList(dayBegin, list.size)
+                                .sortedWith(compareBy<Row> { it.done }.thenBy { it.sort })
                         list.subList(dayBegin, list.size).clear()
                         list.addAll(ordered)
                         if (agendaWeek && list.size == dayBegin)
@@ -335,11 +348,16 @@ class CourseWidgetService : RemoteViewsService() {
                     if (row.eventId != 0L)
                         setOnClickFillInIntent(
                             R.id.widget_done,
-                            Intent().putExtra("eventId", row.eventId),
+                            Intent()
+                                .putExtra("eventId", row.eventId)
+                                .putExtra("occurrenceDate", row.occurrenceDate),
                         )
                     setOnClickFillInIntent(
                         R.id.widget_row_root,
-                        if (row.eventId != 0L) Intent().putExtra("agendaOpenId", row.eventId)
+                        if (row.eventId != 0L)
+                            Intent()
+                                .putExtra("agendaOpenId", row.eventId)
+                                .putExtra("agendaStart", row.occurrenceStart)
                         else Intent().putExtra("widgetTable", tableId),
                     )
                 }

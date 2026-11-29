@@ -1,8 +1,8 @@
 package com.itimetable.lab.ui
 
 import android.graphics.Color
-import android.view.View
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import com.itimetable.lab.data.*
 import com.itimetable.lab.domain.*
@@ -35,11 +35,16 @@ internal fun MainActivity.pickTime(value: String, onTime: (String) -> Unit) {
     val minute = IosWheel(this, "分钟", 0, 59, t.minute, gate) { "%02d".format(it) }
     val wheels = row().apply { gravity = Gravity.CENTER_VERTICAL }
     wheels.addView(hour, LinearLayout.LayoutParams(0, dp(228), 1f))
-    wheels.addView(text(":", 24f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(24), -1))
+    wheels.addView(
+        text(":", 24f).apply { gravity = Gravity.CENTER },
+        LinearLayout.LayoutParams(dp(24), -1),
+    )
     wheels.addView(minute, LinearLayout.LayoutParams(0, dp(228), 1f))
     body.addView(wheels, LinearLayout.LayoutParams(-1, dp(250)).apply { topMargin = dp(16) })
     body.sheetSave(this) {
-        val selected = LocalTime.of(hour.value, minute.value).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        val selected =
+            LocalTime.of(hour.value, minute.value)
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
         runCatching { onTime(selected) }.onSuccess { sheet.dismiss() }.onFailure { error(it) }
     }
     sheet.present()
@@ -119,33 +124,51 @@ internal fun MainActivity.showCourses() {
 
 internal fun MainActivity.showTables() {
     val body = page("课表管理", "新建") { newTable() }
-    data.tables.forEach { t ->
-        body.section(t.name + if (t.id == data.table.id) " · 当前课表" else "")
-        body.setting("切换到此课表", value = "${t.maxWeek}周") {
+    data.tables.forEach { table ->
+        if (body.childCount > 0)
+            body.addView(android.view.View(this), LinearLayout.LayoutParams(-1, dp(12)))
+        val group = compactGroup(body).apply { tag = "table_management:${table.id}" }
+        fun open(destination: String) {
             selectedWeek = 0
-            vm.change { setting("currentTable", t.id.toString()) }
-            screen = "schedule"
-            history.clear()
+            if (destination == "schedule") history.clear() else history.add("tables")
+            screen = destination
+            if (table.id == data.table.id) {
+                selectedWeek = Rules.week(table.startDate).coerceIn(1, table.maxWeek)
+                render()
+            } else vm.change { setting("currentTable", table.id.toString()) }
         }
-        body.setting("重命名") {
-            editTextDialog("课表名称", t.name) { name ->
-                require(name.isNotBlank()) { "名称不能为空" }
-                vm.change { dao.update(t.copy(name = name)) }
+        compactOption(
+            group,
+            table.name,
+            if (table.id == data.table.id) "当前课表" else "${table.maxWeek} 周",
+        ) { anchor ->
+            choiceMenu(anchor, listOf("切换到此课表", "课表设置")) { index ->
+                open(if (index == 0) "schedule" else "tableSettings")
             }
         }
-        body.setting("复制课表") { vm.change { copyTable(t) } }
-        body.setting("删除课表") {
-            if (data.tables.size == 1) toast("至少保留一张课表")
-            else
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("删除课表？")
-                    .setMessage("「${t.name}」及其中的课程将被删除。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ ->
-                        vm.change { dao.deleteTable(t.id) }
-                        selectedWeek = 0
-                    }
-                    .show()
+        compactOption(group, "课表操作", "重命名、复制、删除") { anchor ->
+            choiceMenu(anchor, listOf("重命名", "复制课表", "删除课表")) { index ->
+                when (index) {
+                    0 ->
+                        editTextDialog("课表名称", table.name) { name ->
+                            require(name.isNotBlank()) { "名称不能为空" }
+                            vm.change { dao.update(table.copy(name = name)) }
+                        }
+                    1 -> vm.change { copyTable(table) }
+                    2 ->
+                        if (data.tables.size == 1) toast("至少保留一张课表")
+                        else
+                            MaterialAlertDialogBuilder(this)
+                                .setTitle("删除课表？")
+                                .setMessage("「${table.name}」及其中的课程将被删除。")
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("删除") { _, _ ->
+                                    vm.change { dao.deleteTable(table.id) }
+                                    selectedWeek = 0
+                                }
+                                .show()
+                }
+            }
         }
     }
 }

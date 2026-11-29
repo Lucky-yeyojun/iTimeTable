@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.itimetable.lab.R
 
 internal fun MainActivity.showReferenceMore() {
@@ -82,10 +81,7 @@ internal fun MainActivity.showReferenceMore() {
         val selected = table.id == data.table.id
         val image =
             ImageView(this).apply {
-                setImageResource(
-                    if (selected) R.drawable.ic_outline_settings_24
-                    else R.drawable.ic_twotone_school_24
-                )
+                setImageResource(R.drawable.ic_lucide_calendar_days)
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 setColorFilter(if (selected) Color.WHITE else ink(0xff4c609b.toInt()))
                 background =
@@ -93,7 +89,9 @@ internal fun MainActivity.showReferenceMore() {
                         if (selected) 0xff4c609b.toInt() else 0xffdedff0.toInt(),
                         dp(24).toFloat(),
                     )
-                contentDescription = if (selected) "课表设置" else table.name
+                isSelected = selected
+                contentDescription =
+                    if (selected) "当前课表 ${table.name}，课表设置" else "切换课表 ${table.name}"
                 setOnClickListener {
                     if (selected) {
                         sheet.dismiss()
@@ -129,6 +127,8 @@ internal fun MainActivity.showReferenceMore() {
             Entry("常见问题", "help", R.drawable.ic_outline_help_outline_24, 0xffef5350.toInt()),
             Entry("关于", "about", R.drawable.ic_outline_info_24, 0xffec407a.toInt()),
             Entry("全局设置", "settings", R.drawable.ic_outline_settings_24, 0xff5c6bc0.toInt()),
+            Entry("返回本周", "currentWeek", R.drawable.ic_lucide_calendar_days, 0xff4c8fd4.toInt()),
+            Entry("备份导出", "export", R.drawable.ic_outline_share1_24, 0xffa176c6.toInt()),
         )
     entries.chunked(4).forEach { group ->
         val row = row()
@@ -138,7 +138,16 @@ internal fun MainActivity.showReferenceMore() {
                     gravity = Gravity.CENTER
                     setOnClickListener {
                         sheet.dismiss()
-                        navigate(entry.destination)
+                        when (entry.destination) {
+                            "currentWeek" -> {
+                                selectedWeek =
+                                    com.itimetable.lab.domain.Rules.week(data.table.startDate)
+                                        .coerceIn(1, data.table.maxWeek)
+                                render()
+                            }
+                            "export" -> showExport()
+                            else -> navigate(entry.destination)
+                        }
                     }
                 }
             cell.addView(

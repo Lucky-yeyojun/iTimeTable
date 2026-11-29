@@ -100,6 +100,7 @@ class ScheduleView(
         tag = "schedule_view"
         clipChildren = false
         scroll.isFillViewport = true
+        scroll.tag = "page_scroll"
         scroll.isVerticalScrollBarEnabled = false
         if (floatingChrome) {
             scroll.setPadding(0, context.dp(76), 0, context.dp(90))

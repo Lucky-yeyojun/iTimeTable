@@ -232,10 +232,7 @@ object Transfer {
     }
 
     fun day(text: String): Int {
-        val s =
-            text.trim().replace(Regex("星期|周|礼拜"), "").lowercase().replaceFirstChar {
-                it.uppercase()
-            }
+        val s = text.trim().replace(Regex("星期|周|礼拜"), "")
         val n =
             s.toIntOrNull()
                 ?: when (s) {
@@ -269,8 +266,61 @@ object Transfer {
 
     fun readCsv(text: String) = fromRows(csvRows(text))
 
-    fun fromRows(rows: List<List<String>>): ParsedSchedule =
-        CourseImport.tabular(rows) ?: error("缺少课程名称、星期、节次或周数字段，请检查表头")
+    fun fromRows(rows: List<List<String>>): ParsedSchedule {
+        require(rows.size >= 2) { "文件中没有课程数据" }
+        val head = rows[0]
+        require(head.any { it.contains("课程") }) { "请使用课程表模板" }
+        fun index(vararg names: String) = head.indexOfFirst { it.trim() in names }
+        val ni = index("课程名称", "课程名", "名称")
+        val di = index("星期", "上课星期")
+        val si = index("开始节数", "开始节次", "开始节")
+        val ei = index("结束节数", "结束节次", "结束节")
+        val ti = index("老师", "教师", "授课教师")
+        val ri = index("地点", "教室", "上课地点")
+        val wi = index("周数", "周次", "上课周次")
+        require(listOf(ni, di, si, ei, wi).all { it >= 0 }) { "缺少课程名称、星期、开始节数、结束节数或周数字段" }
+        val grouped = linkedMapOf<String, CourseDraft>()
+        var maxNode = 20
+        var maxWeek = 20
+        rows.drop(1).forEachIndexed { idx, r ->
+            if (r.getOrElse(ni) { "" }.isNotBlank())
+                try {
+                    fun value(i: Int) =
+                        r.getOrElse(i) { "" }.trim().let { if (it == "无") "" else it }
+                    val start = value(si).toInt()
+                    val end = value(ei).toInt()
+                    require(start in 1..60 && end in start..60) { "节次范围无效" }
+                    val weekString = value(wi).replace(Regex("(\\d+)月(\\d+)日"), "$1-$2")
+                    val weeks = Rules.parseWeeks(weekString)
+                    maxNode = maxOf(maxNode, end)
+                    maxWeek = maxOf(maxWeek, weeks.max())
+                    val c =
+                        grouped.getOrPut(value(ni)) {
+                            CourseDraft(
+                                value(ni),
+                                palette[grouped.size % palette.size],
+                                meetings = mutableListOf(),
+                            )
+                        }
+                    c.meetings.add(
+                        Meeting(
+                            day(value(di)),
+                            start,
+                            end - start + 1,
+                            weeks.min(),
+                            weeks.max(),
+                            room = value(ri),
+                            teacher = value(ti),
+                            weeks = weeks.joinToString(","),
+                        )
+                    )
+                } catch (e: Exception) {
+                    throw IllegalArgumentException("第 ${idx+2} 行：${e.message}", e)
+                }
+        }
+        require(grouped.isNotEmpty()) { "没有有效课程" }
+        return ParsedSchedule(maxWeek = maxWeek, nodes = maxNode, courses = grouped.values.toList())
+    }
 
     fun csv(p: ParsedSchedule): String {
         fun quote(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
@@ -297,29 +347,24 @@ else->""}}",
                 .joinToString("\r\n")
     }
 
-    fun readHtml(html: String): ParsedSchedule =
-        tryReadHtml(html) ?: error("没有识别到可兼容的课程表，请打开学期课表页面或使用课程文件")
-
-    fun tryReadHtml(html: String): ParsedSchedule? {
-        require(html.length <= 20 * 1024 * 1024) { "页面内容过大" }
-        val parts = mutableListOf<ParsedSchedule>()
-        StructuredTransfer.embedded(html)?.let(parts::add)
-        AcademicPageImport.read(html)?.let(parts::add)
+    fun readHtml(html: String): ParsedSchedule {
+        StructuredTransfer.embedded(html)?.let {
+            return it
+        }
         val doc = Jsoup.parse(html)
-        for (table in doc.select("table")) {
+        val tables = doc.select("table")
+        for (t in tables) {
             val rows =
-                table
-                    .select("tr")
-                    .filter { it.parents().firstOrNull { p -> p.tagName() == "table" } == table }
-                    .map { row ->
-                        row.children()
+                t.select("tr")
+                    .map { tr ->
+                        tr.children()
                             .filter { it.tagName() in listOf("td", "th") }
                             .map { it.text() }
                     }
-            CourseImport.tabular(rows)?.let(parts::add)
+                    .filter { it.isNotEmpty() }
+            if (rows.firstOrNull()?.any { it == "开始节数" } == true) return fromRows(rows)
         }
-        if (parts.isEmpty()) WeekGridTransfer.read(doc)?.let(parts::add)
-        return parts.takeIf { it.isNotEmpty() }?.let(CourseImport::merge)
+        return WeekGridTransfer.read(doc) ?: error("没有识别到可兼容的课程表。请保存含星期、节次和周数的课表页面，或使用 CSV 模板。")
     }
 
     fun ical(p: ParsedSchedule, zone: ZoneId = ZoneId.systemDefault()): String {

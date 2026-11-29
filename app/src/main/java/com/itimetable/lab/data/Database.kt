@@ -83,16 +83,43 @@ data class FullCourse(
 
 @Dao
 interface ScheduleDao {
-    @Query("SELECT * FROM agenda_events ORDER BY startDate,startTime,id") suspend fun agendaEvents(): List<AgendaEvent>
-    @Query("SELECT * FROM agenda_events WHERE id=:id") suspend fun agendaEvent(id: Long): AgendaEvent?
+    @Query("SELECT * FROM agenda_completions")
+    suspend fun agendaCompletions(): List<AgendaCompletionRecord>
+
+    @Query("SELECT * FROM agenda_completions WHERE eventId=:id AND occurrenceDate=:date")
+    suspend fun agendaCompletion(id: Long, date: String): AgendaCompletionRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putCompletion(record: AgendaCompletionRecord)
+
+    @Query("DELETE FROM agenda_completions WHERE eventId=:id AND occurrenceDate=:date")
+    suspend fun removeCompletion(id: Long, date: String)
+
+    @Query("DELETE FROM agenda_completions WHERE eventId=:id")
+    suspend fun resetCompletions(id: Long)
+
+    @Query("SELECT * FROM agenda_events ORDER BY startDate,startTime,id")
+    suspend fun agendaEvents(): List<AgendaEvent>
+
+    @Query("SELECT * FROM agenda_events WHERE id=:id")
+    suspend fun agendaEvent(id: Long): AgendaEvent?
+
     @Query("SELECT * FROM agenda_tags ORDER BY id") suspend fun agendaTags(): List<AgendaTag>
+
     @Insert suspend fun insert(tag: AgendaTag): Long
+
     @Insert suspend fun insert(event: AgendaEvent): Long
+
     @Update suspend fun update(event: AgendaEvent): Int
+
     @Update suspend fun update(tag: AgendaTag)
+
     @Query("DELETE FROM agenda_events WHERE id=:id") suspend fun deleteAgendaEvent(id: Long)
+
     @Query("DELETE FROM agenda_tags WHERE id=:id") suspend fun deleteAgendaTag(id: Long)
+
     @Query("SELECT * FROM tables ORDER BY sortOrder,id") suspend fun tables(): List<Table>
+
     @Query("SELECT * FROM tables WHERE id=:id") suspend fun table(id: Long): Table?
 
     @Query("SELECT * FROM timetables ORDER BY id") suspend fun timeTables(): List<TimeTable>
@@ -127,8 +154,17 @@ interface ScheduleDao {
 }
 
 @Database(
-    entities = [Table::class, TimeTable::class, Course::class, CourseMeeting::class, AgendaTag::class, AgendaEvent::class],
-    version = 3,
+    entities =
+        [
+            Table::class,
+            TimeTable::class,
+            Course::class,
+            CourseMeeting::class,
+            AgendaTag::class,
+            AgendaEvent::class,
+            AgendaCompletionRecord::class,
+        ],
+    version = 4,
     exportSchema = false,
 )
 abstract class LabDatabase : RoomDatabase() {

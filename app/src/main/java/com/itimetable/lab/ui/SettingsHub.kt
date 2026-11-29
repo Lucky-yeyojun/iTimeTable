@@ -11,19 +11,16 @@ internal fun MainActivity.showSettings() {
         navigate("tableSettings")
     }
     body.insetEntry("课表管理", R.drawable.ic_twotone_class_24) { navigate("tables") }
+    addAgendaManagement(body)
     body.section("显示与提醒")
-    body.insetEntry("外观与显示", R.drawable.ic_outline_tune_24) {
-        navigate("appearanceHub")
-    }
+    body.insetEntry("外观与显示", R.drawable.ic_outline_tune_24) { navigate("appearanceHub") }
     body.insetEntry("桌面小组件", R.drawable.ic_twotone_class_24) { navigate("widget") }
     body.insetEntry("提醒设置", R.drawable.ic_agenda_alarm) { navigate("remindersHub") }
     body.section("数据与工具")
     body.insetEntry("导入、备份与导出", R.drawable.ic_twotone_download_24) { navigate("dataHub") }
     body.insetEntry("课程工具", R.drawable.ic_outline_tune_24) { navigate("advanced") }
     body.section("应用")
-    body.insetEntry("通用设置", R.drawable.ic_outline_settings_24) {
-        navigate("generalSettings")
-    }
+    body.insetEntry("通用设置", R.drawable.ic_outline_settings_24) { navigate("generalSettings") }
     body.insetEntry("常见问题", R.drawable.ic_outline_help_outline_24) { navigate("help") }
     body.insetEntry("关于 iTimeTable", R.drawable.ic_outline_info_24, BuildConfig.VERSION_NAME) {
         navigate("about")
@@ -34,9 +31,7 @@ internal fun MainActivity.showAppearanceHub() {
     val body = insetPage("外观与显示")
     body.section("课表")
     body.insetEntry("课表外观", R.drawable.ic_outline_tune_24) { navigate("appearance") }
-    body.insetEntry("课程显示", R.drawable.ic_twotone_class_24) {
-        navigate("scheduleDisplay")
-    }
+    body.insetEntry("课程显示", R.drawable.ic_twotone_class_24) { navigate("scheduleDisplay") }
     body.toggle("合并日程与课程", data.settings["mergeAgendaCourses"] == "true", "在课表与课程组件中显示日程；默认关闭") {
         setOption("mergeAgendaCourses", it.toString())
     }
@@ -53,21 +48,15 @@ internal fun MainActivity.showRemindersHub() {
     val body = insetPage("提醒设置")
     body.section("提醒对象")
     body.insetEntry("课程提醒", R.drawable.ic_twotone_access_time_24) { navigate("reminderSettings") }
-    body.insetEntry("日程提醒与权限", R.drawable.ic_agenda_alarm) {
-        showAgendaPermissions()
-    }
+    body.insetEntry("日程提醒与权限", R.drawable.ic_agenda_alarm) { showAgendaPermissions() }
     body.section("共用设置")
-    body.insetEntry("提醒声音与震感", R.drawable.ic_agenda_alarm) {
-        navigate("reminderFeedback")
-    }
+    body.insetEntry("提醒声音与震感", R.drawable.ic_agenda_alarm) { navigate("reminderFeedback") }
 }
 
 internal fun MainActivity.showDataHub() {
     val body = insetPage("导入、备份与导出")
     body.section("导入")
-    body.insetEntry("教务与文件导入", R.drawable.ic_twotone_download_24) {
-        openGlassTab("import")
-    }
+    body.insetEntry("教务与文件导入", R.drawable.ic_twotone_download_24) { openGlassTab("import") }
     body.section("备份与分享")
     body.insetEntry("备份与导出", R.drawable.ic_outline_share1_24) { showExport() }
 }
@@ -145,8 +134,12 @@ internal fun MainActivity.showGeneralSettings() {
     val body = insetPage("通用设置")
     val prefs = data.settings
     body.section("语言")
-    body.setting("语言", value = prefs["language"] ?: "跟随系统") {
-        select("语言", languages.map { it.second }) { i ->
+    compactOption(compactGroup(body), "语言", prefs["language"] ?: "跟随系统") { anchor ->
+        choiceMenu(
+            anchor,
+            languages.map { it.second },
+            languages.indexOfFirst { it.second == prefs["language"] },
+        ) { i ->
             vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {
                 setting("language", languages[i].second)
                 setting("languageCode", languages[i].first)

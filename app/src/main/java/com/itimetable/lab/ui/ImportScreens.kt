@@ -418,6 +418,7 @@ internal fun MainActivity.showSchools() {
 
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 internal fun MainActivity.showWeb() {
+    var desktop = data.settings[BrowserMode.KEY] == "true"
     val toolbar =
         com.google.android.material.appbar.MaterialToolbar(this).apply {
             title = schoolName
@@ -425,26 +426,37 @@ internal fun MainActivity.showWeb() {
             setNavigationIcon(com.itimetable.lab.R.drawable.ic_arrow_back_black_24)
             setNavigationOnClickListener { back() }
             menu.add(0, 1, 0, "导入").setShowAsAction(2)
-            menu.add(0, 2, 1, "打开网址").setShowAsAction(2)
+            menu.add(0, 2, 1, "打开网址").setShowAsAction(1)
             menu.add(0, 3, 2, "刷新页面")
-            menu.add(0, 4, 3, "桌面版网页").isCheckable = true
+            menu.add(0, 4, 3, if (desktop) "手机" else "桌面").apply {
+                isCheckable = true
+                isChecked = desktop
+                setShowAsAction(2)
+            }
             setOnMenuItemClickListener { item ->
                 if (item.itemId == 3) {
                     webView?.reload()
                     return@setOnMenuItemClickListener true
                 }
                 if (item.itemId == 4) {
-                    item.isChecked = !item.isChecked
+                    desktop = !desktop
+                    item.isChecked = desktop
+                    item.title = if (desktop) "手机" else "桌面"
                     webView?.let { web ->
                         web.settings.userAgentString =
-                            if (item.isChecked)
-                                WebSettings.getDefaultUserAgent(this@showWeb)
-                                    .replace("Android", "X11; Linux x86_64")
-                                    .replace("Mobile", "")
+                            if (desktop)
+                                BrowserMode.desktopAgent(
+                                    WebSettings.getDefaultUserAgent(this@showWeb)
+                                )
                             else WebSettings.getDefaultUserAgent(this@showWeb)
-                        web.settings.useWideViewPort = item.isChecked
-                        web.settings.loadWithOverviewMode = item.isChecked
+                        web.settings.useWideViewPort = desktop
+                        web.settings.loadWithOverviewMode = desktop
+                        web.setInitialScale(0)
                         web.reload()
+                    }
+                    val enabled = desktop
+                    vm.change(com.itimetable.lab.integration.RefreshScope.NONE) {
+                        setting(BrowserMode.KEY, enabled.toString())
                     }
                     return@setOnMenuItemClickListener true
                 }
@@ -472,17 +484,9 @@ internal fun MainActivity.showWeb() {
                     assets.open("course-page.js").bufferedReader().use { it.readText() }
                 ) { json ->
                     if (webView !== activeWeb || screen != "web") return@evaluateJavascript
-                    lifecycleScope.launch {
-                        runCatching {
-                                withContext(Dispatchers.Default) {
-                                    CoursePageImport.read(JsonParser.parseString(json).asString)
-                                }
-                            }
-                            .onSuccess {
-                                if (webView === activeWeb && screen == "web") previewImport(it)
-                            }
-                            .onFailure { error(it) }
-                    }
+                    runCatching { JsonParser.parseString(json).asString }
+                        .onSuccess { parseText(it) }
+                        .onFailure { error(it) }
                 }
                 true
             }
@@ -496,6 +500,11 @@ internal fun MainActivity.showWeb() {
     webView = web
     web.settings.javaScriptEnabled = true
     web.settings.domStorageEnabled = true
+    web.settings.userAgentString =
+        if (desktop) BrowserMode.desktopAgent(WebSettings.getDefaultUserAgent(this))
+        else WebSettings.getDefaultUserAgent(this)
+    web.settings.useWideViewPort = desktop
+    web.settings.loadWithOverviewMode = desktop
     web.settings.allowFileAccess = false
     web.settings.allowContentAccess = false
     web.settings.builtInZoomControls = true

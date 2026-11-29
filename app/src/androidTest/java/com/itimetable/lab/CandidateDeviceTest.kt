@@ -35,7 +35,7 @@ class CandidateDeviceTest {
  private var table=0L
  private val events=mutableListOf<Long>()
  private var idle=0L
- private val keys=listOf("currentTable","theme","liquidGlass","reminderSound","reminderStrength")
+ private val keys=listOf("currentTable","theme","liquidGlass","reminderSound","reminderStrength",AgendaCompletionRules.MODE_KEY)
  private val evidence get()=File(context.getExternalFilesDir(null),"candidate-device").apply {mkdirs()}
  @Before fun setup()=runBlocking {
   idle=Configurator.getInstance().waitForIdleTimeout;Configurator.getInstance().waitForIdleTimeout=100
@@ -103,11 +103,12 @@ class CandidateDeviceTest {
   }
  }
  @Test fun nativeAgendaRowRendersChecksAndDisappears(){
+  runBlocking { repo.setting(AgendaCompletionRules.MODE_KEY, AgendaCompletionRules.AUTO) }
   val id=event("组件完成验收")
   host(AgendaDayWidget::class.java){_,s->
    assertNotNull(device.wait(Until.findObject(By.text("组件完成验收")),15000));shot("02-widget-before")
    device.findObject(By.desc("完成：组件完成验收")).click()
-   await("Completion persisted"){runBlocking {AgendaCompletion.due(repo.settings(),id)!=null}}
+   await("Completion persisted"){runBlocking {repo.dao.agendaCompletions().any { it.eventId == id && it.deleteAt > 0 }}}
    assertNotNull(device.wait(Until.findObject(By.desc("撤销完成：组件完成验收")),4000))
    s.onActivity {a->val titles=all(a.window.decorView).filterIsInstance<TextView>().filter {it.text.toString()=="组件完成验收"};assertTrue(titles.any {it.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG!=0})}
    shot("03-widget-checked")

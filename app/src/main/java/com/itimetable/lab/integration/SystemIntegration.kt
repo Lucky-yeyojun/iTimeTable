@@ -21,8 +21,8 @@ object SystemRefresh {
     suspend fun update(context: Context, snapshot: Snapshot? = null, reminders: Boolean = true) {
         withContext(Dispatchers.IO) {
             val repo = (context.applicationContext as LabApplication).repository
-            AgendaCompletion.reconcile(context)
-            val data = snapshot ?: repo.snapshot()
+            val cleaned = AgendaCompletion.reconcile(context)
+            val data = if (snapshot == null || cleaned) repo.snapshot() else snapshot
             ReminderFeedback.cache(context, data.settings)
             Widgets.update(context, repo, data)
             if (reminders) {

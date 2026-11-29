@@ -14,8 +14,8 @@ internal fun Context.insetRowBackground(top: Boolean, bottom: Boolean): Drawable
         private val path = Path()
 
         override fun onBoundsChange(bounds: Rect) {
-            val t = if (top) dp(23).toFloat() else 0f
-            val b = if (bottom) dp(23).toFloat() else 0f
+            val t = if (top) dp(18).toFloat() else 0f
+            val b = if (bottom) dp(18).toFloat() else 0f
             path.reset()
             path.addRoundRect(
                 RectF(bounds),
@@ -51,18 +51,27 @@ internal fun MainActivity.insetPage(
     title: String,
     action: String? = null,
     onAction: (() -> Unit)? = null,
+    subtitle: String? = null,
 ): LinearLayout {
     root.setBackgroundColor(pageColor())
     val header = FrameLayout(this)
     header.addView(
         text(tr(title), 18f, 0xff202128.toInt(), true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(56), 0, dp(if (action == null) 56 else 72), 0)
+            setPadding(dp(if (action == null) 56 else 72), 0, dp(if (action == null) 56 else 72), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         },
-        FrameLayout.LayoutParams(-1, -1),
+        FrameLayout.LayoutParams(-1, if (subtitle == null) -1 else dp(30), Gravity.TOP),
     )
+    if (subtitle != null)
+        header.addView(
+            text(subtitle, 11.5f, 0xff92959e.toInt()).apply {
+                gravity = Gravity.CENTER
+                tag = "agenda_counts"
+            },
+            FrameLayout.LayoutParams(-1, dp(22), Gravity.TOP).apply { topMargin = dp(31) },
+        )
     val back =
         if (glassEnabled())
             GlassPanel(this, glassScene, 24).apply {
@@ -98,7 +107,7 @@ internal fun MainActivity.insetPage(
         )
     glassScene.chrome.addView(
         header,
-        FrameLayout.LayoutParams(-1, dp(52), Gravity.TOP).apply {
+        FrameLayout.LayoutParams(-1, dp(if (subtitle == null) 52 else 58), Gravity.TOP).apply {
             setMargins(dp(16), dp(8), dp(16), 0)
         },
     )
@@ -107,7 +116,12 @@ internal fun MainActivity.insetPage(
             tag = "page_scroll"
             isFillViewport = true
             isVerticalScrollBarEnabled = false
-            setPadding(0, dp(80), 0, dp(if (glassTabs.any { it.destination == screen }) 94 else 24))
+            setPadding(
+                0,
+                dp(if (subtitle == null) 80 else 88),
+                0,
+                dp(if (glassTabs.any { it.destination == screen }) 94 else 24),
+            )
             clipToPadding = false
         }
     val body = column().apply { setPadding(dp(16), 0, dp(16), dp(24)) }

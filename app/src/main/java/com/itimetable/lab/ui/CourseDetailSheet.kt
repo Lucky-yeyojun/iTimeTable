@@ -65,7 +65,7 @@ internal fun MainActivity.showCourseSheet(full: FullCourse, focus: Meeting? = nu
                 dp(210))
             .coerceAtLeast(dp(160))
     val infoScroll =
-        object : ScrollView(this) {
+        object : InsetScrollView(this) {
                 override fun onMeasure(w: Int, h: Int) {
                     super.onMeasure(
                         w,
