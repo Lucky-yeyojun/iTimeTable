@@ -59,6 +59,7 @@ class AgendaStorage163Test {
             )
             .use {
                 it.execSQL("DROP TABLE agenda_completions")
+                it.execSQL("ALTER TABLE timetables DROP COLUMN scheduleJson")
                 it.version = 3
             }
         repo = Repository(context, name, store)

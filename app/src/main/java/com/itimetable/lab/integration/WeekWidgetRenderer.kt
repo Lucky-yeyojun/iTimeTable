@@ -15,6 +15,7 @@ class WeekWidgetRenderer(
     private val dark: Boolean,
     hostWidth: Int,
     hostHeight: Int = 300,
+    private val today: LocalDate = LocalDate.now(),
 ) {
     private val style = data.style
     private val logicalWidth = hostWidth.coerceAtLeast(120).toFloat()
@@ -131,7 +132,7 @@ class WeekWidgetRenderer(
             label(canvas, "月", gutter / 2, 34 * scale, 10f, ink(style.textColor), true)
             plan.days.forEachIndexed { index, day ->
                 val date = Rules.courseDate(data.table.startDate, week, day)
-                val today = date == LocalDate.now()
+                val today = date == this.today
                 val center = gutter + (index + .5f) * column
                 label(
                     canvas,

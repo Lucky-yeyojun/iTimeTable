@@ -19,6 +19,8 @@
         </activity>
         <receiver android:name=".integration.ReminderReceiver" android:exported="false"/>
         <receiver android:name=".integration.AgendaCompletionReceiver" android:exported="false"/>
+        <receiver android:name=".integration.WidgetClockReceiver" android:exported="false"/>
+        <receiver android:name=".integration.WidgetPinnedReceiver" android:exported="false"/>
         <receiver android:name=".integration.WidgetActionReceiver" android:exported="false"/>
         <receiver android:name=".integration.AgendaDayWidget" android:label="今日日程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/agenda_day_widget"/></receiver>
         <receiver android:name=".integration.AgendaWeekWidget" android:label="本周日程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/agenda_week_widget"/></receiver>

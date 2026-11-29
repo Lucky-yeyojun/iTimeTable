@@ -8,6 +8,7 @@ class LabApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.itimetable.lab.integration.WidgetClock.register(this)
         com.google.android.material.color.DynamicColors.applyToActivitiesIfAvailable(
             this,
             com.google.android.material.color.DynamicColorsOptions.Builder()

@@ -1,23 +1,23 @@
 iTimeTable 开发交接
-记录日期：2026-11-29
+记录日期：2026-11-30
 
 1. 开始下一轮之前
 
 本文件所有项目路径均以 Git 仓库根目录为基准，不依赖宿主机盘符和用户名。
-先阅读本项目 AGENTS.md、本文件、docs/DEVELOPMENT_HISTORY.txt、CHANGELOG.md、docs/VALIDATION-1.6.3-build22.md 和 docs/RELEASING.md。
+先阅读本项目 AGENTS.md、本文件、docs/DEVELOPMENT_HISTORY.txt、CHANGELOG.md、docs/VALIDATION-1.6.3-build23.md 和 docs/RELEASING.md。
 检查 git status、当前分支和最近提交，再读取相关实现。本文件是阶段记录；后来的代码、明确用户指令和验证证据优先。
 维护中的 Android 应用及 Git 仓库是本目录。若从外层工作区打开，应用位于 publication/iTimeTable；不要修改外层旧 app 来替代这里的代码。
 
 2. 当前交付基线
 
-应用版本：1.6.3；versionCode：22；数据库版本：4（从 3 无损增加完成记录表）。
-分支：codex/1.6.3-browser-continuity。源码提交、签名包与源码 ZIP 的校验值以本轮交付 verification.json 为准。
+应用版本：1.6.3；versionCode：23；数据库版本：5（4→5 无损增加时间配置列，保留原节次）。
+分支：codex/1.6.3-time-widgets。源码提交、签名包与源码 ZIP 的校验值以本轮交付 verification.json 为准。
 远程仓库：https://github.com/Lucky-yeyojun/iTimeTable.git。
-本轮仅在本地提交，不代用户推送或发布；发布步骤见 docs/RELEASING.md，优先使用未发布的标签 v1.6.3；若旧标签已公开，改用 v1.6.3-build22，不移动旧标签。App 名称仍为 1.6.3，不勾选预发布。
-外层交付目录 artifacts/releases/1.6.3-build22/，相对本 Git 目录为 ../../artifacts/releases/1.6.3-build22/。
+本轮仅在本地提交，不代用户推送或发布；发布步骤见 docs/RELEASING.md，优先使用未发布的标签 v1.6.3；若旧标签已公开，改用 v1.6.3-build23，不移动旧标签。App 名称仍为 1.6.3，不勾选预发布。
+外层交付目录 artifacts/releases/1.6.3-build23/，相对本 Git 目录为 ../../artifacts/releases/1.6.3-build23/。
 交付包含签名 APK、git archive 源码 ZIP、SHA256SUMS.txt、verification.json、发布步骤、更新说明和验收记录。
 用户要求本轮正式版本为 1.6.3。后续普通修复递增补丁号，新增功能通常递增次版本；只有明确预发布才使用 beta/rc，每次发布递增 versionCode。
-本轮主要完成日程管理、紧凑设置、滚动连续性、课表切换图标与操作入口；导入按最新指令完整恢复 14bbc50（1.4.0-rc4），仅增加桌面/手机切换并修复浏览器旋转状态。不得继续恢复 rc5/rc6 扩展导入层。
+最新增量为课程时间计划、仅周课表预览、组件添加链路及日期刷新，今日课表的预览和外观不改。既有日程与设置改进保留；导入按最新指令完整恢复 14bbc50（1.4.0-rc4），仅增加桌面/手机切换并修复浏览器旋转状态。不得继续恢复 rc5/rc6 扩展导入层。
 
 3. 用户的持续开发约定
 
@@ -62,6 +62,11 @@ Android 15 响铃服务声明播放类型，并对音频焦点短暂不可用做
 浏览器旋转由 MainActivity 的 orientation/screenSize/smallestScreenSize/screenLayout 配置处理，保留原 WebView，只重排、重绘及更新安全区，不调用 loadUrl/reload。非浏览器页面继续 recreate 以使用现有资源与草稿恢复；不能为了旋转重开 schoolUrl。系统回收进程或显式重建不保证保留内存中的网页会话。
 共享 InsetScrollView 保留原生惯性；滑动期间后台数据引起的页面重建延后，重建恢复位置。不要为刷新快照打断正在滚动的 View，也不要从普通状态刷新销毁教务浏览器。
 
+时间配置入口：上课时间 → 课程时间与课间设置。新 TimePlan 与 PeriodRest 负责区分课间、分段边界、固定休息时刻与当天溢出校验。编辑期间只预览，确认后写入 TimeTable.scheduleJson 和实际 timesJson；本地复制时间表同时复制配置。旧节次不自动重排，单独编辑节次清除该时间表的自动方案标记。原 rc4 备份仍保存实际节次时间；新编辑器参数不扩展原导入协议，重新导入后从时间推测方案。
+组件添加先打开 WidgetConfigActivity 的 pinProvider 模式，系统正常配置的 widgetId 模式继续支持。requestPinAppWidget 不会自动调用普通配置 Activity，必须通过 WidgetPinnedReceiver 确认回调保存预选值，不能拿 API 返回 true 当成已添加。厂商不支持或忽略请求时提供可见反馈及手动添加。
+周预览共用 WeekWidgetRenderer；应用内和绑定选择用真实数据，系统旧版本回退 PNG 由原生绘制导出而非另画示意，Android 15 使用系统生成预览 API（有系统频率限制）。不可误改今日课表预览。导出与复制流程见 scripts/render-widget-previews.py。
+组件日期使用一个 LocalDate 快照贯穿标题、星期表头和 RemoteViewsFactory；服务绑定 URI 包含日期，确保宿主换掉旧日缓存。WidgetClock 监听日期/时间/时区与存活期分钟广播，并安排独立跨天任务；主界面恢复及组件页刷新可补齐被厂商拦截的后台更新。没有精确闹钟权限或系统限制时，休眠期触发可能延后，不宣称所有厂商后台已验证。
+
 6. 最近完成的界面修复
 
 共享 GuardedBottomSheetDialog 锁定原生整卡拖动，正文优先滚动；到顶部继续下拉才进入阻尼位移。
@@ -73,7 +78,7 @@ Android 15 响铃服务声明播放类型，并对音频焦点短暂不可用做
 
 7. 验证证据与下一步
 
-本轮 JVM 98 项通过，0 失败/错误/跳过；Lint 0 错误、122 条警告；构建 22 的最终签名包 39 项通过，耗时 114.506 秒；准确范围见 docs/VALIDATION-1.6.3-build22.md 与交付 verification.json。不能沿用旧版本的 102 项数字：当前移除已回退扩展解析的测试，并增加完成规则和浏览器模式测试。
+构建 23 的实际结果为 JVM 108 项通过，Lint 0 错误、122 条警告；最终签名包 MuMu 49 项通过，耗时 126.724 秒。实际桌面固定请求弹出确认，取消后桌面组件未变；受控日期的原生宿主与真实广播路径通过，不等于真机修改系统时钟验收。安装包与交付校验一致，测试辅助包移除，保留首次安装时间并冷启动通过。准确范围见 docs/VALIDATION-1.6.3-build23.md 与交付 verification.json。构建 22 的 JVM 98 项、MuMu 39 项仅为历史结果。
 设备保留原有 Android 15、1080×1920、480 dpi，同一维护者签名覆盖安装，临时数据与设置恢复。不要把模拟器播放状态表述为真机扬声器或实际震感验证；不做真实高校逐校登录、小屏和大字体验收。
 保留重复实例、数据迁移、模式切换、到期清理的隔离数据测试，以及真实 Release 的完成卡片、菜单、滚动、学校入口、HTML 抓取和浏览器双向切换。测试自己的记录必须恢复，不可清空主数据库。
 既有周组件声明目标 3×3 和最小 180dp，但当前 MuMu 启动器综合横竖屏网格换算仍为 2×5，严格 3×3 下限未达成；本轮没有修改此平台边界。不要把元数据断言当成桌面严格 3×3 通过。

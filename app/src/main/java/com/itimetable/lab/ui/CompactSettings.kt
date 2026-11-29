@@ -91,7 +91,7 @@ internal fun MainActivity.choiceMenu(
     val below = at[1] + anchor.height + dp(4)
     val desiredY = if (below + height <= safeBottom) below else at[1] - height - dp(4)
     popup.showAtLocation(
-        window.decorView,
+        anchor.rootView,
         Gravity.TOP or Gravity.START,
         (at[0] + anchor.width - width).coerceIn(
             dp(12),

@@ -12,6 +12,7 @@ data class TimeTable(
     val breakLen: Int = 10,
     @ColumnInfo(defaultValue = "0") val sameLen: Boolean = false,
     @ColumnInfo(defaultValue = "0") val sameBreakLen: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val scheduleJson: String = "",
 )
 
 @Entity(tableName = "tables")
@@ -164,7 +165,7 @@ interface ScheduleDao {
             AgendaEvent::class,
             AgendaCompletionRecord::class,
         ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class LabDatabase : RoomDatabase() {

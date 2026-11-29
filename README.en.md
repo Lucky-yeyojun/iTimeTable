@@ -22,7 +22,7 @@ iTimeTable is an open-source Android timetable built with Kotlin, Jetpack Compos
 - Local reminders, home-screen widgets, backup export and ICS calendar export.
 - Glass surfaces on Android 13+, with a translucent fallback on older versions.
 
-Android 6.0+ is supported. No iOS or desktop build is currently available. Agenda supports local events, repeats, colored tags, notes, independent alarms and notification countdowns. Version 1.6.3 adds compact completed-event sections, per-occurrence completion and retention settings. The school browser can switch between desktop and mobile mode; the entire import flow follows 1.4.0-rc4, and orientation changes preserve the live browser page. See [agenda details](docs/AGENDA.txt).
+Android 6.0+ is supported. No iOS or desktop build is currently available. Agenda supports local events, repeats, colored tags, notes, independent alarms and notification countdowns. Version 1.6.3 adds compact completed-event sections, per-occurrence completion, retention settings, and daily time planning with lunch, afternoon rest and different short/long breaks. Weekly widget previews use the real timetable renderer; widget pinning and date refresh have been improved. The school browser can switch between desktop and mobile mode; the entire import flow follows 1.4.0-rc4, and orientation changes preserve the live browser page. See [agenda details](docs/AGENDA.txt).
 
 ## Local first
 

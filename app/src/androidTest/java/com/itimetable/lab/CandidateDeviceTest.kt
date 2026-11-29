@@ -170,9 +170,13 @@ class CandidateDeviceTest {
    device.swipe(bounds.centerX(),bounds.centerY(),bounds.centerX(),bounds.centerY()+context.resources.displayMetrics.density.times(130).toInt(),25)
    s.onActivity {assertTrue("Content must scroll toward top",scroll!!.scrollY<before);assertEquals(y,sheet().y,1f);scroll!!.scrollTo(0,0)}
    instrument.waitForIdleSync()
-   // Header pull has enough physical travel even when the content area is short.
+   // Use the current card position after scrolling and the opening transition.
+   s.onActivity {sheet().getGlobalVisibleRect(bounds)}
    device.swipe(bounds.centerX(),bounds.top+80,bounds.centerX(),bounds.bottom-80,65)
-   assertTrue(device.wait(Until.gone(By.text("添加日程")),5000));assertNull(device.findObject(By.text("放弃本次编辑？")));shot("06-clean-pull-closed")
+   // The empty agenda also has an Add button; identify the dialog by its close control.
+   val closed=device.wait(Until.gone(By.desc("关闭添加日程")),5000)
+   if(!closed){shot("06-clean-pull-failed");device.dumpWindowHierarchy(File(evidence,"06-clean-pull-failed.xml"))}
+   assertTrue(closed);assertNull(device.findObject(By.text("放弃本次编辑？")));shot("06-clean-pull-closed")
   }
  }
  @Test fun editedAgendaStrongPullConfirmsAndCloseIconIsCentered(){

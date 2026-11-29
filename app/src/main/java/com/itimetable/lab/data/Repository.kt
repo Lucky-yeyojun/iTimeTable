@@ -68,6 +68,13 @@ class Repository(
                         )
                     }
                 },
+                object : androidx.room.migration.Migration(4, 5) {
+                    override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        database.execSQL(
+                            "ALTER TABLE timetables ADD COLUMN scheduleJson TEXT NOT NULL DEFAULT ''"
+                        )
+                    }
+                },
                 object : androidx.room.migration.Migration(3, 4) {
                     override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
                         database.execSQL(
@@ -451,6 +458,32 @@ class Repository(
             id
         }
     }
+
+    suspend fun saveTimePlan(timeId: Long, plan: TimePlan) =
+        db.withTransaction {
+            val current = dao.timeTables().firstOrNull { it.id == timeId } ?: error("时间表已被删除")
+            val generated = TimePlanning.generate(plan)
+            val nodes =
+                maxOf(
+                    times(current).size,
+                    dao.tables().filter { it.timeTableId == timeId }.maxOfOrNull { it.nodes }
+                        ?: plan.count,
+                    plan.count,
+                )
+            dao.update(
+                current.copy(
+                    timesJson =
+                        encodeTimes(
+                            generated + List((nodes - generated.size).coerceAtLeast(0)) { "" to "" }
+                        ),
+                    courseLen = plan.courseMinutes,
+                    breakLen = plan.unifiedMinutes,
+                    sameLen = false,
+                    sameBreakLen = false,
+                    scheduleJson = gson.toJson(plan),
+                )
+            )
+        }
 
     suspend fun copyTable(source: Table): Long {
         val courses = dao.courses(source.id)

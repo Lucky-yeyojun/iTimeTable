@@ -14,20 +14,30 @@ import com.itimetable.lab.domain.*
 import com.itimetable.lab.ui.MainActivity
 import java.time.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-enum class RefreshScope { NONE, WIDGETS, ALL }
+enum class RefreshScope {
+    NONE,
+    WIDGETS,
+    ALL,
+}
 
 object SystemRefresh {
+    private val updates = Mutex()
+
     suspend fun update(context: Context, snapshot: Snapshot? = null, reminders: Boolean = true) {
         withContext(Dispatchers.IO) {
-            val repo = (context.applicationContext as LabApplication).repository
-            val cleaned = AgendaCompletion.reconcile(context)
-            val data = if (snapshot == null || cleaned) repo.snapshot() else snapshot
-            ReminderFeedback.cache(context, data.settings)
-            Widgets.update(context, repo, data)
-            if (reminders) {
-                Reminders.schedule(context, data)
-                AgendaScheduler.reschedule(context)
+            updates.withLock {
+                val repo = (context.applicationContext as LabApplication).repository
+                val cleaned = AgendaCompletion.reconcile(context)
+                val data = if (snapshot == null || cleaned) repo.snapshot() else snapshot
+                ReminderFeedback.cache(context, data.settings)
+                Widgets.update(context, repo, data)
+                if (reminders) {
+                    Reminders.schedule(context, data)
+                    AgendaScheduler.reschedule(context)
+                }
             }
         }
     }
@@ -38,6 +48,7 @@ class RefreshReceiver : BroadcastReceiver() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                WidgetClock.changed(intent.action)
                 SystemRefresh.update(context)
             } finally {
                 result.finish()
@@ -51,12 +62,20 @@ class ReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(NotificationManager::class.java)
         AgendaNotifications.channels(context)
         val mode = intent.getIntExtra("silenceMode", 0)
-        val feedbackMode = if(mode==1) "SILENT" else if(mode==2) "VIBRATE" else "RING_VIBRATE"
-        val outputStarted = if (feedbackMode=="SILENT" || !AgendaNotifications.allowed(context)) false else runCatching {
-            androidx.core.content.ContextCompat.startForegroundService(context,
-                Intent(context,AgendaAlarmService::class.java).setAction("COURSE").putExtras(intent))
-            true
-        }.getOrDefault(false)
+        val feedbackMode = if (mode == 1) "SILENT" else if (mode == 2) "VIBRATE" else "RING_VIBRATE"
+        val outputStarted =
+            if (feedbackMode == "SILENT" || !AgendaNotifications.allowed(context)) false
+            else
+                runCatching {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, AgendaAlarmService::class.java)
+                                .setAction("COURSE")
+                                .putExtras(intent),
+                        )
+                        true
+                    }
+                    .getOrDefault(false)
         val open =
             PendingIntent.getActivity(
                 context,
@@ -65,7 +84,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         val notification =
-            NotificationCompat.Builder(context, if(outputStarted) "agenda_active" else ReminderFeedback.channel(context,feedbackMode))
+            NotificationCompat.Builder(
+                    context,
+                    if (outputStarted) "agenda_active"
+                    else ReminderFeedback.channel(context, feedbackMode),
+                )
                 .setSmallIcon(R.drawable.ic_twotone_school_24)
                 .setContentTitle(intent.getStringExtra("title") ?: "课程提醒")
                 .setContentText(intent.getStringExtra("body"))
@@ -75,10 +98,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 .setAutoCancel(!intent.getBooleanExtra("ongoing", false))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .apply {
-                    if(outputStarted || feedbackMode=="SILENT") setSilent(true)
+                    if (outputStarted || feedbackMode == "SILENT") setSilent(true)
                     else {
-                        if(ReminderFeedback.strength(context)>0) setVibrate(ReminderFeedback.timings(ReminderFeedback.strength(context)))
-                        if(feedbackMode=="RING_VIBRATE") setSound(ReminderFeedback.notificationTone(context))
+                        if (ReminderFeedback.strength(context) > 0)
+                            setVibrate(ReminderFeedback.timings(ReminderFeedback.strength(context)))
+                        if (feedbackMode == "RING_VIBRATE")
+                            setSound(ReminderFeedback.notificationTone(context))
                     }
                 }
                 .build()
@@ -211,7 +236,7 @@ open class WeekWidget : AppWidgetProvider() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                SystemRefresh.update(context, reminders=false)
+                SystemRefresh.update(context, reminders = false)
             } finally {
                 result.finish()
             }
@@ -229,7 +254,9 @@ open class WeekWidget : AppWidgetProvider() {
 }
 
 class AgendaDayWidget : WeekWidget()
+
 class AgendaWeekWidget : WeekWidget()
+
 open class TodayWidget : WeekWidget()
 
 open class NextWidget : WeekWidget()
@@ -237,8 +264,15 @@ open class NextWidget : WeekWidget()
 open class ListWidget : WeekWidget()
 
 object Widgets {
-    suspend fun update(context: Context, repo: Repository, current: Snapshot) {
+    suspend fun update(
+        context: Context,
+        repo: Repository,
+        current: Snapshot,
+        today: LocalDate = LocalDate.now(),
+        widgetIds: Set<Int>? = null,
+    ) {
         val manager = AppWidgetManager.getInstance(context)
+        WeekWidgetPreviews.publish(context, current)
         listOf(
                 WeekWidget::class.java,
                 AgendaDayWidget::class.java,
@@ -261,6 +295,8 @@ object Widgets {
                                 )
                                 .toList())
                         .distinct()
+                        .filter { widgetIds == null || it in widgetIds }
+                if (ids.isNotEmpty()) WidgetClock.schedule(context)
                 ids.forEach { id ->
                     val wanted = current.settings["widget.$id.table"]?.toLongOrNull()
                     val t = current.tables.find { it.id == wanted } ?: current.table
@@ -338,7 +374,7 @@ object Widgets {
                     val weekOffset = current.settings["widget.$id.weekOffset"]?.toIntOrNull() ?: 0
                     val week =
                         WeekWidgetLayout.week(
-                            Rules.week(data.table.startDate),
+                            Rules.week(data.table.startDate, today),
                             weekOffset,
                             data.table.maxWeek,
                         )
@@ -368,7 +404,6 @@ object Widgets {
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                         ),
                     )
-                    val today = LocalDate.now()
                     views.setTextViewText(
                         R.id.widget_title,
                         "${today.monthValue}月${today.dayOfMonth}日 周${Rules.dayNames[today.dayOfWeek.value-1]}",
@@ -461,6 +496,7 @@ object Widgets {
                                     dark,
                                     widgetWidth - 16,
                                     WeekWidgetAppearance.bodyHeight(widgetHeight),
+                                    today,
                                 )
                                 .header(),
                         )
@@ -499,7 +535,10 @@ object Widgets {
                         val service =
                             Intent(context, CourseWidgetService::class.java)
                                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                                .setData(android.net.Uri.parse("itimetablelab://widget/$id"))
+                                .putExtra("widgetDate", today.toString())
+                                .setData(
+                                    android.net.Uri.parse("itimetablelab://widget/$id/date/$today")
+                                )
                         if (cls == WeekWidget::class.java)
                             service
                                 .putExtra("weekWidth", widgetWidth - 16)
@@ -509,7 +548,7 @@ object Widgets {
                                 )
                                 .setData(
                                     android.net.Uri.parse(
-                                        "itimetablelab://widget/$id/week/${widgetWidth}x$widgetHeight"
+                                        "itimetablelab://widget/$id/week/${widgetWidth}x$widgetHeight/date/$today"
                                     )
                                 )
                         views.setRemoteAdapter(R.id.widget_list, service)
@@ -561,6 +600,7 @@ object Widgets {
                                                         AppWidgetManager.EXTRA_APPWIDGET_ID,
                                                         id,
                                                     )
+                                                    .putExtra("widgetDate", today.toString())
                                                     .putExtra("weekWidth", size.width.toInt() - 16)
                                                     .putExtra(
                                                         "weekHeight",
@@ -570,7 +610,7 @@ object Widgets {
                                                     )
                                                     .setData(
                                                         android.net.Uri.parse(
-                                                            "itimetablelab://widget/$id/week/${size.width}x${size.height}"
+                                                            "itimetablelab://widget/$id/week/${size.width}x${size.height}/date/$today"
                                                         )
                                                     )
                                             setRemoteAdapter(R.id.widget_list, sizedService)
@@ -597,6 +637,7 @@ object Widgets {
                                                         WeekWidgetAppearance.bodyHeight(
                                                             size.height.toInt()
                                                         ),
+                                                        today,
                                                     )
                                                     .header(),
                                             )

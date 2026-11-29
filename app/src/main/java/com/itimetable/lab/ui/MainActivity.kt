@@ -362,7 +362,7 @@ class MainActivity : AppCompatActivity() {
         agendaPermissionRefresh?.invoke()
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                com.itimetable.lab.integration.AgendaScheduler.reschedule(this@MainActivity)
+                com.itimetable.lab.integration.SystemRefresh.update(this@MainActivity)
             }
         }
     }

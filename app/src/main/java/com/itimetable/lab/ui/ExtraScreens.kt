@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.*
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.*
@@ -27,8 +26,9 @@ internal fun MainActivity.fetchShareCode(key: String) {
                 withContext(Dispatchers.IO) {
                     val url =
                         URL(
-                            com.itimetable.lab.domain.compatibilityShareEndpoint("/share_schedule/get?key=") +
-                                URLEncoder.encode(key, "UTF-8")
+                            com.itimetable.lab.domain.compatibilityShareEndpoint(
+                                "/share_schedule/get?key="
+                            ) + URLEncoder.encode(key, "UTF-8")
                         )
                     val connection = url.openConnection() as HttpURLConnection
                     try {
@@ -144,28 +144,63 @@ internal fun MainActivity.showClock() {
 }
 
 internal fun MainActivity.showWidgetConfig() {
-    val body=page("桌面小组件")
-    body.addView(text("四类组件都支持拉伸。预览为示例，添加后显示本机数据。",13f).apply {setPadding(dp(16),dp(12),dp(16),dp(12))})
-    com.itimetable.lab.integration.WidgetCatalog.choices.forEach {choice ->
+    val body =
+        page("桌面小组件", "刷新") {
+            lifecycleScope.launch {
+                runCatching {
+                        withContext(Dispatchers.IO) { SystemRefresh.update(this@showWidgetConfig) }
+                    }
+                    .onSuccess { notice("已更新小组件") }
+                    .onFailure { error(it) }
+            }
+        }
+    lifecycleScope.launch(Dispatchers.IO) {
+        WeekWidgetPreviews.publish(this@showWidgetConfig, data)
+    }
+    body.addView(
+        text("周课表预览跟随当前课表，其余为示例。四类组件均支持拉伸。", 13f).apply {
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+    )
+    com.itimetable.lab.integration.WidgetCatalog.choices.forEach { choice ->
         body.section(choice.label)
-        body.addView(ImageView(this).apply {setImageResource(choice.preview);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=choice.label+"示例预览"},LinearLayout.LayoutParams(-1,dp(260)))
-        body.setting("添加${choice.label}","也可长按桌面，在小部件中找到 iTimeTable") {
-            val manager=AppWidgetManager.getInstance(this)
-            if(Build.VERSION.SDK_INT>=26 && manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(this,choice.provider),null,null)
-            else message("添加桌面组件","请长按桌面空白处，选择小部件，再找到 iTimeTable 中的「${choice.label}」。")
+        body.addView(
+            ImageView(this).apply {
+                if (choice.provider == WeekWidget::class.java)
+                    setImageBitmap(Widgets.render(data, 0))
+                else setImageResource(choice.preview)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = choice.label + "示例预览"
+            },
+            LinearLayout.LayoutParams(-1, dp(260)),
+        )
+        body.setting("添加${choice.label}", "也可长按桌面，在小部件中找到 iTimeTable") {
+            startActivity(
+                Intent(this, WidgetConfigActivity::class.java)
+                    .putExtra("pinProvider", choice.provider.name)
+            )
         }
     }
     body.section("已添加的组件")
-    val manager=AppWidgetManager.getInstance(this)
-    com.itimetable.lab.integration.WidgetCatalog.choices.forEach {choice ->
-        manager.getAppWidgetIds(ComponentName(this,choice.provider)).forEach {id ->
-            body.setting("${choice.label} · $id","修改组件设置") {
-                startActivity(Intent(this,WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id))
+    val manager = AppWidgetManager.getInstance(this)
+    com.itimetable.lab.integration.WidgetCatalog.choices.forEach { choice ->
+        manager.getAppWidgetIds(ComponentName(this, choice.provider)).forEach { id ->
+            body.setting("${choice.label} · $id", "修改组件设置") {
+                startActivity(
+                    Intent(this, WidgetConfigActivity::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                )
             }
         }
     }
-    body.setting("课表组件外观") {widgetStyleKind="week";navigate("widgetStyle")}
-    body.setting("今日课表外观") {widgetStyleKind="courseDay";navigate("widgetStyle")}
+    body.setting("课表组件外观") {
+        widgetStyleKind = "week"
+        navigate("widgetStyle")
+    }
+    body.setting("今日课表外观") {
+        widgetStyleKind = "courseDay"
+        navigate("widgetStyle")
+    }
 }
 
 internal fun MainActivity.showAbout() {
@@ -185,7 +220,9 @@ internal fun MainActivity.showAbout() {
     body.section("版本")
     body.setting(getString(com.itimetable.lab.R.string.app_name), value = BuildConfig.VERSION_NAME)
     body.setting("GitHub 项目", value = "Lucky-yeyojun/iTimeTable") {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable")))
+        startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable"))
+        )
     }
     body.section("使用说明")
     body.setting("初次使用引导") { showIntro() }

@@ -19,6 +19,8 @@ class CourseWidgetService : RemoteViewsService() {
             intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1),
             intent.getIntExtra("weekWidth", 0),
             intent.getIntExtra("weekHeight", 0),
+            runCatching { LocalDate.parse(intent.getStringExtra("widgetDate")) }
+                .getOrDefault(LocalDate.now()),
         )
 
     private data class Row(
@@ -38,6 +40,7 @@ class CourseWidgetService : RemoteViewsService() {
         private val widgetId: Int,
         private val exactWidth: Int,
         private val exactHeight: Int,
+        private val baseDate: LocalDate,
     ) : RemoteViewsFactory {
         private var rows = emptyList<Row>()
         private var weekly: WeekWidgetRenderer? = null
@@ -85,7 +88,7 @@ class CourseWidgetService : RemoteViewsService() {
                             dark = WeekWidgetAppearance.dark(this@CourseWidgetService, snapshot)
                             val week =
                                 com.itimetable.lab.domain.WeekWidgetLayout.week(
-                                    Rules.week(table.startDate),
+                                    Rules.week(table.startDate, baseDate),
                                     snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
                                         ?: 0,
                                     table.maxWeek,
@@ -118,6 +121,7 @@ class CourseWidgetService : RemoteViewsService() {
                                 dark,
                                 width,
                                 height,
+                                baseDate,
                             )
                         } else null
                     if (isWeek) return@runBlocking emptyList<Row>()
@@ -128,8 +132,9 @@ class CourseWidgetService : RemoteViewsService() {
                     val list = mutableListOf<Row>()
                     for (offset in 0 until if (agendaWeek) 7 else if (next) 2 else 1) {
                         val date =
-                            (if (agendaWeek) Rules.monday(LocalDate.now()) else LocalDate.now())
-                                .plusDays(offset.toLong())
+                            (if (agendaWeek) Rules.monday(baseDate) else baseDate).plusDays(
+                                offset.toLong()
+                            )
                         val week = Rules.week(table.startDate, date)
                         val sessions =
                             courses

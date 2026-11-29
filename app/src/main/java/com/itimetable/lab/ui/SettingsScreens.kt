@@ -148,37 +148,8 @@ internal fun MainActivity.showTimes() {
             vm.change { dao.update(data.table.copy(timeTableId = data.timeTables[i].id)) }
         }
     }
-    body.section("课程时长与课间")
-    fun saveTimeConfig(config: TimeTable) {
-        val times =
-            TimeOperations.normalize(
-                data.times,
-                config.sameLen,
-                config.courseLen,
-                config.sameBreakLen,
-                config.breakLen,
-            )
-        vm.change { dao.update(config.copy(timesJson = encodeTimes(times))) }
-    }
-    body.toggle("统一课程时长", table.sameLen) {
-        runCatching { saveTimeConfig(table.copy(sameLen = it)) }.onFailure { error(it) }
-    }
-    body.setting("课程时长", value = "${table.courseLen} 分钟") {
-        number("课程时长", table.courseLen, 1, 240) { n -> saveTimeConfig(table.copy(courseLen = n)) }
-    }
-    body.toggle("统一课间时长", table.sameBreakLen) {
-        runCatching { saveTimeConfig(table.copy(sameBreakLen = it)) }.onFailure { error(it) }
-    }
-    body.setting("课间时长", value = "${table.breakLen} 分钟") {
-        number("课间时长", table.breakLen, 0, 180) { n -> saveTimeConfig(table.copy(breakLen = n)) }
-    }
-    body.setting("批量生成时间", "从第 1 节开始，按课程时长和课间连续生成") {
-        pickTime(data.times.firstOrNull()?.first?.ifBlank { "08:00" } ?: "08:00") { start ->
-            val result =
-                TimeOperations.generate(start, data.table.nodes, table.courseLen, table.breakLen)
-            vm.change { dao.update(table.copy(timesJson = encodeTimes(result))) }
-        }
-    }
+    body.section("课程时间与课间")
+    body.setting("课程时间与课间设置", "午休、下午休息、统一或大小课间 · 全天预览") { showTimePlanEditor(table) }
     body.section("节次时间")
     for (n in 1..data.table.nodes) {
         val t = data.times.getOrNull(n - 1) ?: ("" to "")
@@ -205,7 +176,16 @@ internal fun MainActivity.showTimes() {
                             table.breakLen,
                             n - 1,
                         )
-                    vm.change { dao.update(table.copy(timesJson = encodeTimes(normalized))) }
+                    vm.change {
+                        dao.update(
+                            table.copy(
+                                timesJson = encodeTimes(normalized),
+                                scheduleJson = "",
+                                sameLen = false,
+                                sameBreakLen = false,
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -214,7 +194,7 @@ internal fun MainActivity.showTimes() {
 
 internal fun MainActivity.showReminderSettings() {
     val body = insetPage("课程提醒")
-    body.setting("提醒声音与震感", "课程与日程共用") {navigate("reminderFeedback")}
+    body.setting("提醒声音与震感", "课程与日程共用") { navigate("reminderFeedback") }
     val prefs = data.settings
     body.section("课程提醒")
     body.toggle("开启上课提醒", prefs["reminder"] == "true") { enabled ->
