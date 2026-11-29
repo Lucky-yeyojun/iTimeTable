@@ -9,6 +9,21 @@ import com.itimetable.lab.integration.Widgets
 
 internal fun MainActivity.showWidgetStyle() {
     val kind = widgetStyleKind
+    if (kind == "week") {
+        val body = page("周课表组件外观")
+        body.addView(text("周课表组件跟随所绑定课表的配色、圆角、字号和显示选项。大小变化时优先显示课程名称。", 14f))
+        body.addView(
+            ImageView(this).apply {
+                setImageBitmap(Widgets.render(data, 0))
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            },
+            LinearLayout.LayoutParams(-1, dp(280)),
+        )
+        body.setting("修改当前课表外观") { navigate("appearance") }
+        body.setting("修改课程显示") { navigate("scheduleDisplay") }
+        return
+    }
     val style = WidgetStyles.get(data.settings, kind)
     fun save(change: Style.() -> Unit) =
         vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {

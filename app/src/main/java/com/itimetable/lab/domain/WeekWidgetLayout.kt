@@ -17,54 +17,47 @@ object WeekWidgetLayout {
     fun week(current: Int, offset: Int, maxWeek: Int) =
         (current.coerceIn(1, maxWeek) + offset).coerceIn(1, maxWeek)
 
-    fun plan(courses: List<CourseDraft>, style: Style, nodes: Int, week: Int): WeekWidgetPlan {
+    fun plan(
+        courses: List<CourseDraft>,
+        style: Style,
+        nodes: Int,
+        week: Int,
+        firstDay: Int = 1,
+        times: List<Pair<String, String>> = emptyList(),
+    ): WeekWidgetPlan {
         val days =
-            (if (style.sundayFirst) listOf(7, 1, 2, 3, 4, 5, 6) else (1..7).toList()).filter {
-                (it != 6 || style.showSat) && (it != 7 || style.showSun)
-            }
+            (if (style.sundayFirst) listOf(7, 1, 2, 3, 4, 5, 6)
+                else List(7) { (firstDay - 1 + it) % 7 + 1 })
+                .filter { (it != 6 || style.showSat) && (it != 7 || style.showSun) }
+        val all = courses.flatMap { c -> c.meetings.map { c to it } }
         val selected =
-            courses
-                .flatMap { c -> c.meetings.map { c to it } }
-                .filter { (_, m) ->
-                    m.day in days &&
-                        m.startNode <= nodes &&
-                        (Rules.active(m, week) || style.showOtherWeekCourse)
-                }
+            all.filter {
+                it.second.day in days &&
+                    it.second.startNode <= nodes &&
+                    ScheduleDisplay.visible(it.second, week, style)
+            }
         val placements = mutableListOf<WidgetCoursePlacement>()
         days.forEach { day ->
-            val pending = selected.filter { it.second.day == day }.sortedBy { it.second.startNode }
-            val cluster = mutableListOf<Pair<CourseDraft, Meeting>>()
-            var clusterEnd = 0
-            fun flush() {
-                val laneEnds = mutableListOf<Int>()
-                val allocated =
-                    cluster.map { pair ->
-                        val m = pair.second
-                        val lane =
-                            laneEnds
-                                .indexOfFirst { it < m.startNode }
-                                .let { if (it < 0) laneEnds.size.also { laneEnds.add(0) } else it }
-                        laneEnds[lane] = m.startNode + m.step - 1
-                        pair to lane
+            val placed = mutableListOf<Meeting>()
+            selected
+                .filter { it.second.day == day }
+                .sortedWith(
+                    compareBy<Pair<CourseDraft, Meeting>> { !Rules.active(it.second, week) }
+                        .thenByDescending { it.second.level }
+                )
+                .forEach { (course, meeting) ->
+                    if (
+                        placed.none {
+                            it.startNode < meeting.startNode + meeting.step &&
+                                meeting.startNode < it.startNode + it.step
+                        }
+                    ) {
+                        placed += meeting
+                        placements += WidgetCoursePlacement(course, meeting, 0, 1)
                     }
-                allocated.forEach { (pair, lane) ->
-                    placements +=
-                        WidgetCoursePlacement(pair.first, pair.second, lane, laneEnds.size)
                 }
-                cluster.clear()
-            }
-            pending.forEach { pair ->
-                val m = pair.second
-                if (cluster.isNotEmpty() && m.startNode > clusterEnd) flush()
-                if (cluster.isEmpty()) clusterEnd = 0
-                cluster += pair
-                clusterEnd = maxOf(clusterEnd, m.startNode + m.step - 1)
-            }
-            if (cluster.isNotEmpty()) flush()
         }
-        val last = selected.maxOfOrNull { it.second.startNode + it.second.step - 1 } ?: 1
-        val rows =
-            if (style.hideUntimedRows) maxOf(minOf(6, nodes), last).coerceAtMost(nodes) else nodes
+        val rows = ScheduleDisplay.rows(nodes, times, all.map { it.second }, week, style).size
         return WeekWidgetPlan(days, rows, placements)
     }
 }

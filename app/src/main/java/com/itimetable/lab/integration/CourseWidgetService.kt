@@ -15,7 +15,11 @@ import kotlinx.coroutines.runBlocking
 /** Native collection widgets keep all courses scrollable instead of clipping a screenshot. */
 class CourseWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        Factory(intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+        Factory(
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1),
+            intent.getIntExtra("weekWidth", 0),
+            intent.getIntExtra("weekHeight", 0),
+        )
 
     private data class Row(
         val title: String,
@@ -28,7 +32,11 @@ class CourseWidgetService : RemoteViewsService() {
         val start: String = "",
     )
 
-    private inner class Factory(private val widgetId: Int) : RemoteViewsFactory {
+    private inner class Factory(
+        private val widgetId: Int,
+        private val exactWidth: Int,
+        private val exactHeight: Int,
+    ) : RemoteViewsFactory {
         private var rows = emptyList<Row>()
         private var weekly: WeekWidgetRenderer? = null
         private var agendaRows = false
@@ -71,7 +79,8 @@ class CourseWidgetService : RemoteViewsService() {
                             WeekWidget::class.java.simpleName
                     weekly =
                         if (isWeek) {
-                            look = WidgetStyles.get(snapshot.settings, "week")
+                            look = repo.style(table)
+                            dark = WeekWidgetAppearance.dark(this@CourseWidgetService, snapshot)
                             val week =
                                 com.itimetable.lab.domain.WeekWidgetLayout.week(
                                     Rules.week(table.startDate),
@@ -79,10 +88,23 @@ class CourseWidgetService : RemoteViewsService() {
                                         ?: 0,
                                     table.maxWeek,
                                 )
-                            val width =
+                            val options =
                                 AppWidgetManager.getInstance(this@CourseWidgetService)
                                     .getAppWidgetOptions(widgetId)
-                                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320) - 24
+                            val width =
+                                exactWidth.takeIf { it > 0 }
+                                    ?: (WeekWidgetAppearance.width(
+                                        this@CourseWidgetService,
+                                        options,
+                                    ) - 16)
+                            val height =
+                                exactHeight.takeIf { it > 0 }
+                                    ?: WeekWidgetAppearance.bodyHeight(
+                                        WeekWidgetAppearance.height(
+                                            this@CourseWidgetService,
+                                            options,
+                                        )
+                                    )
                             WeekWidgetRenderer(
                                 snapshot.copy(
                                     table = table,
@@ -93,6 +115,7 @@ class CourseWidgetService : RemoteViewsService() {
                                 week,
                                 dark,
                                 width,
+                                height,
                             )
                         } else null
                     if (isWeek) return@runBlocking emptyList<Row>()

@@ -287,19 +287,23 @@ object Widgets {
                             else R.layout.widget,
                         )
                     val look =
-                        WidgetStyles.get(
-                            current.settings,
-                            if (cls == WeekWidget::class.java) "week"
-                            else if (
-                                cls == AgendaDayWidget::class.java ||
-                                    cls == AgendaWeekWidget::class.java
+                        if (cls == WeekWidget::class.java) data.style
+                        else
+                            WidgetStyles.get(
+                                current.settings,
+                                if (cls == WeekWidget::class.java) "week"
+                                else if (
+                                    cls == AgendaDayWidget::class.java ||
+                                        cls == AgendaWeekWidget::class.java
+                                )
+                                    "day"
+                                else "courseDay",
                             )
-                                "day"
-                            else "courseDay",
-                        )
-                    val dark = current.settings["widget.$id.dark"] == "true"
+                    val dark =
+                        if (cls == WeekWidget::class.java) WeekWidgetAppearance.dark(context, data)
+                        else current.settings["widget.$id.dark"] == "true"
                     val widgetBackground =
-                        if (dark) 0xff202430.toInt()
+                        if (dark && cls != WeekWidget::class.java) 0xff202430.toInt()
                         else
                             runCatching { Color.parseColor(look.background) }
                                 .getOrDefault(0xfff5f5fc.toInt())
@@ -417,13 +421,19 @@ object Widgets {
                     )
                     val options = manager.getAppWidgetOptions(id)
                     val widgetWidth =
-                        options
-                            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
-                            .coerceAtLeast(120)
+                        if (cls == WeekWidget::class.java)
+                            WeekWidgetAppearance.width(context, options)
+                        else
+                            options
+                                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
+                                .coerceAtLeast(120)
                     val widgetHeight =
-                        options
-                            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
-                            .coerceAtLeast(100)
+                        if (cls == WeekWidget::class.java)
+                            WeekWidgetAppearance.height(context, options)
+                        else
+                            options
+                                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
+                                .coerceAtLeast(100)
                     views.setViewVisibility(
                         R.id.widget_footer,
                         if (
@@ -436,30 +446,21 @@ object Widgets {
                         else android.view.View.GONE,
                     )
                     if (cls == WeekWidget::class.java) {
-                        views.setViewVisibility(
-                            R.id.widget_subtitle,
-                            if (widgetHeight >= 170) android.view.View.VISIBLE
-                            else android.view.View.GONE,
-                        )
-                        if (widgetHeight < 170)
-                            views.setTextViewText(R.id.widget_title, "第 $week 周")
+                        views.setViewVisibility(R.id.widget_subtitle, android.view.View.VISIBLE)
                         views.setViewVisibility(
                             R.id.widget_week_navigation,
-                            if (widgetHeight >= 170) android.view.View.VISIBLE
+                            if (widgetHeight >= 260) android.view.View.VISIBLE
                             else android.view.View.GONE,
                         )
-                        views.setViewVisibility(
-                            R.id.widget_week_header,
-                            if (widgetHeight >= 170) android.view.View.VISIBLE
-                            else android.view.View.GONE,
-                        )
+                        views.setViewVisibility(R.id.widget_week_header, android.view.View.VISIBLE)
                         views.setImageViewBitmap(
                             R.id.widget_week_header,
                             WeekWidgetRenderer(
-                                    data.copy(style = look),
+                                    data,
                                     week,
                                     dark,
-                                    widgetWidth - 24,
+                                    widgetWidth - 16,
+                                    WeekWidgetAppearance.bodyHeight(widgetHeight),
                                 )
                                 .header(),
                         )
@@ -499,6 +500,18 @@ object Widgets {
                             Intent(context, CourseWidgetService::class.java)
                                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                                 .setData(android.net.Uri.parse("itimetablelab://widget/$id"))
+                        if (cls == WeekWidget::class.java)
+                            service
+                                .putExtra("weekWidth", widgetWidth - 16)
+                                .putExtra(
+                                    "weekHeight",
+                                    WeekWidgetAppearance.bodyHeight(widgetHeight),
+                                )
+                                .setData(
+                                    android.net.Uri.parse(
+                                        "itimetablelab://widget/$id/week/${widgetWidth}x$widgetHeight"
+                                    )
+                                )
                         views.setRemoteAdapter(R.id.widget_list, service)
                         views.setEmptyView(R.id.widget_list, R.id.widget_empty)
                         views.setPendingIntentTemplate(
@@ -524,7 +537,11 @@ object Widgets {
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                         ),
                     )
-                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    if (
+                        android.os.Build.VERSION.SDK_INT >= 31 &&
+                            !(cls == WeekWidget::class.java &&
+                                WeekWidgetAppearance.usesDisplayProfile(options))
+                    ) {
                         val sizes =
                             options
                                 .getParcelableArrayList<android.util.SizeF>(
@@ -532,40 +549,54 @@ object Widgets {
                                 )
                                 .orEmpty()
                                 .distinct()
-                                .take(2)
+                                .take(16)
                         if (sizes.isNotEmpty()) {
                             val variants =
                                 sizes.associateWith { size ->
                                     views.clone().apply {
                                         if (cls == WeekWidget::class.java) {
+                                            val sizedService =
+                                                Intent(context, CourseWidgetService::class.java)
+                                                    .putExtra(
+                                                        AppWidgetManager.EXTRA_APPWIDGET_ID,
+                                                        id,
+                                                    )
+                                                    .putExtra("weekWidth", size.width.toInt() - 16)
+                                                    .putExtra(
+                                                        "weekHeight",
+                                                        WeekWidgetAppearance.bodyHeight(
+                                                            size.height.toInt()
+                                                        ),
+                                                    )
+                                                    .setData(
+                                                        android.net.Uri.parse(
+                                                            "itimetablelab://widget/$id/week/${size.width}x${size.height}"
+                                                        )
+                                                    )
+                                            setRemoteAdapter(R.id.widget_list, sizedService)
                                             setViewVisibility(
                                                 R.id.widget_subtitle,
-                                                if (size.height >= 170) android.view.View.VISIBLE
-                                                else android.view.View.GONE,
-                                            )
-                                            setTextViewText(
-                                                R.id.widget_title,
-                                                if (size.height < 170) "第 $week 周"
-                                                else
-                                                    "${today.monthValue}月${today.dayOfMonth}日 周${Rules.dayNames[today.dayOfWeek.value-1]}",
-                                            )
-                                            setViewVisibility(
-                                                R.id.widget_week_navigation,
-                                                if (size.height >= 170) android.view.View.VISIBLE
-                                                else android.view.View.GONE,
+                                                android.view.View.VISIBLE,
                                             )
                                             setViewVisibility(
                                                 R.id.widget_week_header,
-                                                if (size.height >= 170) android.view.View.VISIBLE
+                                                android.view.View.VISIBLE,
+                                            )
+                                            setViewVisibility(
+                                                R.id.widget_week_navigation,
+                                                if (size.height >= 260) android.view.View.VISIBLE
                                                 else android.view.View.GONE,
                                             )
                                             setImageViewBitmap(
                                                 R.id.widget_week_header,
                                                 WeekWidgetRenderer(
-                                                        data.copy(style = look),
+                                                        data,
                                                         week,
                                                         dark,
-                                                        size.width.toInt() - 24,
+                                                        size.width.toInt() - 16,
+                                                        WeekWidgetAppearance.bodyHeight(
+                                                            size.height.toInt()
+                                                        ),
                                                     )
                                                     .header(),
                                             )

@@ -358,6 +358,7 @@ internal fun MainActivity.showSchools() {
             ArrayAdapter<String>(
                 this,
                 android.R.layout.simple_list_item_2,
+                android.R.id.text1,
                 all.map { it.get("name").asString }.toMutableList(),
             ) {
             override fun getView(

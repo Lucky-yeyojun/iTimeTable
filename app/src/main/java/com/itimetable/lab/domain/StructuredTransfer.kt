@@ -107,6 +107,7 @@ object StructuredTransfer {
                                         "SKZC",
                                         "weekDescription",
                                         "weekList",
+                                        "weekIndexes",
                                     )
                                     .ifBlank {
                                         val start = value("startWeek", "beginWeek")
@@ -145,7 +146,8 @@ object StructuredTransfer {
                     CourseDraft(
                         name,
                         Transfer.palette[index % Transfer.palette.size],
-                        credit = value("credit", "xf").toDoubleOrNull() ?: 0.0,
+                        credit = value("credit", "credits", "xf").toDoubleOrNull() ?: 0.0,
+                        note = value("note", "lessonRemark"),
                         meetings =
                             ranges
                                 .map { (start, last) ->
@@ -209,7 +211,7 @@ object StructuredTransfer {
             }
             val assignments =
                 Regex(
-                    "(?:\\b(?:var|let|const)\\s+|\\bwindow\\.)?(?:scheduleList|kbList|kbxx|courseList|lessonList|activities)\\s*="
+                    "(?:\\b(?:var|let|const)\\s+|\\bwindow\\.)?(?:scheduleList|kbList|kbxx|courseList|lessonList|activities|studentTableVm|studentTableVms)\\s*="
                 )
             assignments.findAll(source).forEach { match ->
                 val start =

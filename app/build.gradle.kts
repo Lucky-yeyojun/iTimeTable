@@ -8,8 +8,8 @@ android {
         manifestPlaceholders["installationId"] = applicationId!!
         minSdk = 23
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.4.0-rc5"
+        versionCode = 20
+        versionName = "1.4.0-rc6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes { getByName("release") { isMinifyEnabled = false } }

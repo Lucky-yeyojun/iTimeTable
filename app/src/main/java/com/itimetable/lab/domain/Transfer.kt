@@ -304,6 +304,7 @@ else->""}}",
         require(html.length <= 20 * 1024 * 1024) { "页面内容过大" }
         val parts = mutableListOf<ParsedSchedule>()
         StructuredTransfer.embedded(html)?.let(parts::add)
+        AcademicPageImport.read(html)?.let(parts::add)
         val doc = Jsoup.parse(html)
         for (table in doc.select("table")) {
             val rows =

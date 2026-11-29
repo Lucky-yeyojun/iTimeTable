@@ -7,7 +7,7 @@
             total += html.length;
             if (total > 16 * 1024 * 1024) throw new Error('页面内容过大');
             var records = [];
-            ['scheduleList', 'kbList', 'kbxx', 'courseList', 'lessonList', 'activities'].forEach(function (key) {
+            ['scheduleList', 'kbList', 'kbxx', 'courseList', 'lessonList', 'activities', 'studentTableVm', 'studentTableVms'].forEach(function (key) {
                 try {
                     var value = w[key];
                     if (value && typeof value === 'object') {

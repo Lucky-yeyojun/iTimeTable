@@ -6,7 +6,7 @@ import org.junit.Test
 
 class WeekWidgetLayoutTest {
     @Test
-    fun overlappingCoursesUseSeparateLanesWithoutHidingEither() {
+    fun overlappingCoursesUseTheSameTopCardPriorityAsTheApp() {
         val courses =
             listOf(
                 CourseDraft(
@@ -23,9 +23,9 @@ class WeekWidgetLayoutTest {
                 ),
             )
         val p = WeekWidgetLayout.plan(courses, Style(), 12, 1)
-        assertEquals(3, p.placements.size)
-        assertEquals(listOf(0, 1, 0), p.placements.map { it.lane })
-        assertEquals(listOf(2, 2, 1), p.placements.map { it.lanes })
+        assertEquals(2, p.placements.size)
+        assertEquals(listOf("甲", "丙"), p.placements.map { it.course.name })
+        assertTrue(p.placements.all { it.lane == 0 && it.lanes == 1 })
     }
 
     @Test
@@ -61,5 +61,25 @@ class WeekWidgetLayoutTest {
         assertEquals(1, WeekWidgetLayout.week(0, -1, 20))
         assertEquals(20, WeekWidgetLayout.week(25, 1, 20))
         assertEquals(12, WeekWidgetLayout.week(10, 2, 20))
+    }
+
+    @Test
+    fun semesterFirstWeekdayAndRowExtentMatchAppRules() {
+        val style = Style(hideUntimedRows = true)
+        val courses =
+            listOf(
+                CourseDraft(
+                    "晚课",
+                    meetings = mutableListOf(Meeting(day = 7, startNode = 12, step = 2, type = 1)),
+                )
+            )
+        val plan = WeekWidgetLayout.plan(courses, style, 20, 2, 7, Rules.defaultTimes)
+        assertEquals(listOf(7, 1, 2, 3, 4, 5, 6), plan.days)
+        assertEquals(
+            ScheduleDisplay.rows(20, Rules.defaultTimes, courses.flatMap { it.meetings }, 2, style)
+                .size,
+            plan.rows,
+        )
+        assertEquals(1, plan.placements.size)
     }
 }

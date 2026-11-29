@@ -200,6 +200,165 @@ class ImportWidgetAcceptanceTest {
     }
 
     @Test
+    fun schoolEntrySearchAndSelectionUseRealListRows() {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            home(s)
+            s.onActivity { it.openGlassTab("import") }
+            assertNotNull(device.wait(Until.findObject(By.text("选择学校")), 7000))
+            device.findObject(By.text("选择学校")).click()
+            assertNotNull(device.wait(Until.findObject(By.text("搜索学校")), 7000))
+            var total = 0
+            var school = ""
+            s.onActivity { a ->
+                val list = all(a.root).filterIsInstance<ListView>().single()
+                total = list.adapter.count
+                assertTrue(total > 2000)
+                val row = list.adapter.getView(0, null, list)
+                school = row.findViewById<TextView>(android.R.id.text1).text.toString()
+                assertTrue(school.isNotBlank())
+                assertTrue(row.findViewById<TextView>(android.R.id.text2).text.isNotBlank())
+                val search = all(a.root).filterIsInstance<EditText>().first { it.hint == "搜索学校" }
+                search.setText("不存在的学校xyz")
+                assertEquals(0, list.adapter.count)
+                search.setText("")
+                assertEquals(total, list.adapter.count)
+                search.setText(school)
+                assertTrue(list.adapter.count > 0)
+            }
+            shot("09-schools")
+            val first = device.wait(Until.findObject(By.res("android:id/text1").text(school)), 7000)
+            assertNotNull(first)
+            first.click()
+            await("School selection opens the teaching page") {
+                var opened = false
+                s.onActivity { opened = it.screen == "web" }
+                opened
+            }
+            s.onActivity {
+                assertEquals("web", it.screen)
+                assertEquals(school, it.schoolName)
+                assertNotNull(it.webView)
+                it.webView?.stopLoading()
+            }
+            shot("10-school-browser")
+        }
+    }
+
+    @Test
+    fun weeklyProviderDeclaresThreeByThreeMinimumForBothUpgradeProviders() {
+        val manager = AppWidgetManager.getInstance(context)
+        val info =
+            manager.installedProviders.first {
+                it.provider == ComponentName(context, WeekWidget::class.java)
+            }
+        assertEquals(3, info.targetCellWidth)
+        assertEquals(3, info.targetCellHeight)
+        assertEquals((180 * context.resources.displayMetrics.density).toInt(), info.minResizeWidth)
+        assertEquals((180 * context.resources.displayMetrics.density).toInt(), info.minResizeHeight)
+        manager.getAppWidgetIds(ComponentName(context, WeekWidget::class.java)).forEach { id ->
+            val options = manager.getAppWidgetOptions(id)
+            instrument.sendStatus(
+                0,
+                Bundle().apply {
+                    putString(
+                        "stream",
+                        "Week host $id: " +
+                            options.keySet().associateWith { options.get(it) } +
+                            "\n",
+                    )
+                },
+            )
+        }
+        InstrumentationRegistry.getArguments().getString("cleanupWidgetId")?.toIntOrNull()?.let { id
+            ->
+            manager.getAppWidgetInfo(id)?.let { bound ->
+                assertEquals(ComponentName(context, WeekWidget::class.java), bound.provider)
+                instrument.uiAutomation.adoptShellPermissionIdentity(
+                    "android.permission.BIND_APPWIDGET"
+                )
+                try {
+                    AppWidgetHost(context, 20261130).deleteAppWidgetId(id)
+                } finally {
+                    instrument.uiAutomation.dropShellPermissionIdentity()
+                }
+            }
+            assertNull(
+                "The explicitly selected test widget must be removed",
+                manager.getAppWidgetInfo(id),
+            )
+            runBlocking { repo.removeSettingsWithPrefix("widget.$id.") }
+        }
+        val legacyClass =
+            context.classLoader.loadClass(compatibilityInstallationId() + ".integration.WeekWidget")
+        host(legacyClass) { id, _ ->
+            val legacy = manager.getAppWidgetInfo(id)
+            assertEquals(info.minResizeWidth, legacy.minResizeWidth)
+            assertEquals(info.minResizeHeight, legacy.minResizeHeight)
+        }
+    }
+
+    @Test
+    fun widgetCardsUseTheActualAppCardPaletteAndBoundTimes() {
+        host(WeekWidget::class.java) { _, scenario ->
+            assertNotNull(device.wait(Until.findObject(By.desc("第 1 节课表")), 12000))
+            scenario.onActivity { a ->
+                val data = a.data
+                val app = ScheduleView(a, data, 1, {}, { _, _ -> }, {}, interactionEnabled = false)
+                repeat(2) {
+                    app.measure(
+                        View.MeasureSpec.makeMeasureSpec(a.dp(336), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(a.dp(460), View.MeasureSpec.EXACTLY),
+                    )
+                    app.layout(0, 0, a.dp(336), a.dp(460))
+                }
+                val course =
+                    data.courses.first { c ->
+                        c.sessions.any { it.meeting.day == 1 && it.meeting.startNode == 1 }
+                    }
+                val tile =
+                    all(app).first {
+                        it.contentDescription?.toString()?.startsWith(course.course.name + "，") ==
+                            true
+                    }
+                val appColor =
+                    (tile.background as android.graphics.drawable.GradientDrawable)
+                        .color!!
+                        .defaultColor
+                val renderer = WeekWidgetRenderer(data, 1, false, 304, 300)
+                val image = renderer.row(0)
+                val x = (34 + (304 - 34) / renderer.plan.days.size / 2f) * image.width / 304f
+                val pixel = image.getPixel(x.toInt(), (3 * image.width / 304f).toInt())
+                assertEquals(
+                    android.graphics.Color.alpha(appColor),
+                    android.graphics.Color.alpha(pixel),
+                )
+                assertTrue(
+                    kotlin.math.abs(
+                        android.graphics.Color.red(appColor) - android.graphics.Color.red(pixel)
+                    ) <= 1
+                )
+                assertTrue(
+                    kotlin.math.abs(
+                        android.graphics.Color.green(appColor) - android.graphics.Color.green(pixel)
+                    ) <= 1
+                )
+                assertTrue(
+                    kotlin.math.abs(
+                        android.graphics.Color.blue(appColor) - android.graphics.Color.blue(pixel)
+                    ) <= 1
+                )
+                assertEquals(data.table.nodes, renderer.count)
+                assertEquals(
+                    data.times,
+                    runBlocking {
+                        repo.times(data.timeTables.first { it.id == data.table.timeTableId })
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
     fun weeklyGridUsesNativeScrollingAndKeepsLatePeriods() {
         host(WeekWidget::class.java) { _, s ->
             assertNotNull(device.wait(Until.findObject(By.desc("第 1 节课表")), 15000))
@@ -213,6 +372,13 @@ class ImportWidgetAcceptanceTest {
                 )
             }
             shot("01-week-course")
+            var headerY = 0
+            s.onActivity { a ->
+                val header = all(a.window.decorView).first { it.id == R.id.widget_week_header }
+                val xy = IntArray(2)
+                header.getLocationOnScreen(xy)
+                headerY = xy[1]
+            }
             s.onActivity { a ->
                 all(a.window.decorView)
                     .filterIsInstance<ListView>()
@@ -220,6 +386,13 @@ class ImportWidgetAcceptanceTest {
                     .setSelection(14)
             }
             assertNotNull(device.wait(Until.findObject(By.desc("第 15 节课表")), 8000))
+            s.onActivity { a ->
+                val xy = IntArray(2)
+                all(a.window.decorView)
+                    .first { it.id == R.id.widget_week_header }
+                    .getLocationOnScreen(xy)
+                assertEquals(headerY, xy[1])
+            }
             shot("02-week-late-periods")
         }
     }
@@ -247,7 +420,7 @@ class ImportWidgetAcceptanceTest {
     @Test
     fun weeklyHostResizesAndSupportsDarkAppearance() {
         host(WeekWidget::class.java) { id, s ->
-            for ((width, height) in listOf(336 to 460, 160 to 180, 160 to 120)) {
+            for ((width, height) in listOf(257 to 206, 336 to 460, 356 to 540)) {
                 s.onActivity { a ->
                     val view = all(a.window.decorView).filterIsInstance<AppWidgetHostView>().first()
                     view.layoutParams =
@@ -264,9 +437,27 @@ class ImportWidgetAcceptanceTest {
                         .getAppWidgetOptions(id)
                         .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
                 shot("03-week-${width}x$height")
-                if (availableHeight >= 170)
+                if (availableHeight >= 260)
                     assertNotNull(device.wait(Until.findObject(By.desc("下一周")), 10000))
                 else assertNotNull(device.wait(Until.findObject(By.desc("第 1 节课表")), 10000))
+                await("Responsive rows match the fixed header width") {
+                    var matched = false
+                    s.onActivity { a ->
+                        val nodes = all(a.window.decorView)
+                        val header =
+                            (nodes.first { it.id == R.id.widget_week_header } as ImageView).drawable
+                                as? android.graphics.drawable.BitmapDrawable
+                        val list = nodes.first { it.id == R.id.widget_list } as ListView
+                        val row =
+                            all(list)
+                                .filterIsInstance<ImageView>()
+                                .firstOrNull { it.id == R.id.widget_week_row }
+                                ?.drawable as? android.graphics.drawable.BitmapDrawable
+                        matched =
+                            header != null && row != null && header.bitmap.width == row.bitmap.width
+                    }
+                    matched
+                }
                 s.onActivity { a ->
                     val nodes = all(a.window.decorView)
                     val list = nodes.first { it.id == R.id.widget_list } as ListView
@@ -276,8 +467,21 @@ class ImportWidgetAcceptanceTest {
                         list.getChildAt(0).height <= list.height,
                     )
                     assertEquals(
-                        if (availableHeight >= 170) View.VISIBLE else View.GONE,
+                        if (availableHeight >= 260) View.VISIBLE else View.GONE,
                         nodes.first { it.id == R.id.widget_week_navigation }.visibility,
+                    )
+                    assertEquals(
+                        View.VISIBLE,
+                        nodes.first { it.id == R.id.widget_week_header }.visibility,
+                    )
+                    val header = nodes.first { it.id == R.id.widget_week_header } as ImageView
+                    val row =
+                        all(list).filterIsInstance<ImageView>().first {
+                            it.id == R.id.widget_week_row
+                        }
+                    assertEquals(
+                        (header.drawable as android.graphics.drawable.BitmapDrawable).bitmap.width,
+                        (row.drawable as android.graphics.drawable.BitmapDrawable).bitmap.width,
                     )
                     assertTrue(nodes.none { it is TextView && it.text.contains("Problem loading") })
                 }
@@ -293,7 +497,8 @@ class ImportWidgetAcceptanceTest {
                 view.updateAppWidgetSize(Bundle(), 336, 460, 336, 460)
             }
             runBlocking {
-                repo.setting("widget.$id.dark", "true")
+                repo.setting("theme", "深色")
+                repo.updateStyle(table) { background = "#172236" }
                 SystemRefresh.update(context)
             }
             SystemClock.sleep(500)
