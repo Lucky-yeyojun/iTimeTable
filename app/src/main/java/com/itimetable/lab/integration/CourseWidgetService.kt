@@ -1,0 +1,170 @@
+package com.itimetable.lab.integration
+
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.graphics.Color
+import android.widget.RemoteViews
+import android.widget.RemoteViewsService
+import com.itimetable.lab.LabApplication
+import com.itimetable.lab.R
+import com.itimetable.lab.domain.Rules
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+
+/** Native collection widgets keep all courses scrollable instead of clipping a screenshot. */
+class CourseWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        Factory(intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+
+    private data class Row(
+        val title: String,
+        val info: String,
+        val color: Int,
+        val heading: Boolean = false,
+        val eventId:Long=0, val done:Boolean=false, val sort:Int=Int.MAX_VALUE, val start:String="",
+    )
+
+    private inner class Factory(private val widgetId: Int) : RemoteViewsFactory {
+        private var rows = emptyList<Row>()
+        private var tableId = 0L
+        private var dark = false
+        private var look = com.itimetable.lab.domain.Style()
+
+        override fun onCreate() {
+            onDataSetChanged()
+        }
+
+        override fun onDataSetChanged() {
+            rows =
+                runBlocking(Dispatchers.IO) {
+                    val repo = (application as LabApplication).repository
+                    val snapshot = repo.snapshot()
+                    dark = snapshot.settings["widget.$widgetId.dark"] == "true"
+                    look = WidgetStyles.get(snapshot.settings, "day")
+                    val table =
+                        snapshot.tables.find {
+                            it.id == snapshot.settings["widget.$widgetId.table"]?.toLongOrNull()
+                        } ?: snapshot.table
+                    tableId = table.id
+                    val courses = repo.dao.courses(table.id)
+                    val times = repo.times(snapshot.timeTables.find { it.id == table.timeTableId })
+                    val provider =
+                        AppWidgetManager.getInstance(this@CourseWidgetService)
+                            .getAppWidgetInfo(widgetId)
+                            ?.provider
+                    val agenda=provider?.className.orEmpty() in listOf(AgendaDayWidget::class.java.name,AgendaWeekWidget::class.java.name)
+                    val agendaWeek=provider?.className==AgendaWeekWidget::class.java.name
+                    val next = provider?.className?.substringAfterLast('.') == NextWidget::class.java.simpleName
+                    val list = mutableListOf<Row>()
+                    for (offset in 0 until if(agendaWeek)7 else if (next) 2 else 1) {
+                        val date = (if(agendaWeek)Rules.monday(LocalDate.now()) else LocalDate.now()).plusDays(offset.toLong())
+                        val week = Rules.week(table.startDate, date)
+                        val sessions =
+                            courses
+                                .flatMap { c -> c.sessions.map { c to it.meeting } }
+                                .filter {
+                                    it.second.day == date.dayOfWeek.value &&
+                                        Rules.active(it.second, week)
+                                }
+                                .sortedBy { it.second.startNode }
+                        if (next || agendaWeek)
+                            list +=
+                                Row(
+                                    (if(agendaWeek) Rules.dayNames[date.dayOfWeek.value-1] else if (offset == 0) "今天" else "明天") + "  $date",
+                                    "",
+                                    Color.TRANSPARENT,
+                                    true,
+                                )
+                        val dayBegin=list.size
+                        if(!agenda) sessions.forEach { (course, meeting) ->
+                            val start =
+                                if (meeting.ownTime) meeting.startTime
+                                else times.getOrNull(meeting.startNode - 1)?.first.orEmpty()
+                            val end =
+                                if (meeting.ownTime) meeting.endTime
+                                else
+                                    times
+                                        .getOrNull(meeting.startNode + meeting.step - 2)
+                                        ?.second
+                                        .orEmpty()
+                            val info =
+                                listOf(
+                                        if (look.showTime) "$start - $end" else "",
+                                        if (look.showLocation) meeting.room else "",
+                                        if (look.showTeacher) meeting.teacher else "",
+                                    )
+                                    .filter { it.isNotBlank() }
+                                    .joinToString("  ")
+                            list +=
+                                Row(
+                                    course.course.name,
+                                    info,
+                                    runCatching { Color.parseColor(course.course.color) }
+                                        .getOrDefault(0xffa197d4.toInt()),
+                                    sort=runCatching {java.time.LocalTime.parse(start).toSecondOfDay()}.getOrDefault(Int.MAX_VALUE), start=start,
+                                )
+                        }
+                        if(agenda || snapshot.settings["mergeAgendaCourses"]=="true") snapshot.agendaEvents.forEach { event ->
+                            com.itimetable.lab.domain.AgendaRules.onDate(event.details,date,java.time.ZoneId.systemDefault()).forEach { occurrence ->
+                                val tag=snapshot.agendaTags.firstOrNull {it.id==event.details.tagId}
+                                val done=AgendaCompletion.due(snapshot.settings,event.id)!=null
+                                val time=if(event.details.allDay)"全天" else "${occurrence.start.toLocalTime()} – ${occurrence.end.toLocalTime()}"
+                                list+=Row(event.details.title,"$time  ${event.details.location}",runCatching {Color.parseColor(tag?.color ?: "#3760E8")}.getOrDefault(0xff3760e8.toInt()),eventId=event.id,done=done,sort=if(event.details.allDay)-1 else occurrence.start.toLocalTime().toSecondOfDay(),start=if(event.details.allDay)"全天" else occurrence.start.toLocalTime().toString())
+                            }
+                        }
+                        val ordered=list.subList(dayBegin,list.size).sortedBy {it.sort};list.subList(dayBegin,list.size).clear();list.addAll(ordered)
+                        if(agendaWeek && list.size==dayBegin)list+=Row("暂无日程","",Color.TRANSPARENT)
+                        if (next && list.size==dayBegin) list += Row("没有课程哦", "", Color.TRANSPARENT)
+                    }
+                    list
+                }
+        }
+
+        override fun getViewAt(position: Int): RemoteViews {
+            val row = rows.getOrNull(position) ?: Row("", "", Color.TRANSPARENT)
+            return RemoteViews(packageName, R.layout.widget_row).apply {
+                val ink=if(dark) Color.WHITE else 0xff17191e.toInt()
+                val secondary=if(dark) 0xffc6c9d0.toInt() else 0xff34363b.toInt()
+                fun faded(color:Int)=if(row.done) androidx.core.graphics.ColorUtils.setAlphaComponent(color,128) else color
+                setTextViewText(R.id.widget_row_title,row.title)
+                setTextViewText(R.id.widget_row_info,row.info)
+                setTextViewText(R.id.widget_row_start,row.start)
+                setTextViewTextSize(R.id.widget_row_title,android.util.TypedValue.COMPLEX_UNIT_SP,look.itemTextSize.toFloat().coerceIn(13f,18f))
+                setTextColor(R.id.widget_row_title,faded(ink))
+                setTextColor(R.id.widget_row_info,faded(secondary))
+                setTextColor(R.id.widget_row_start,faded(secondary))
+                setViewVisibility(R.id.widget_row_info,if(row.info.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+                setViewVisibility(R.id.widget_time_column,if(row.heading) android.view.View.GONE else android.view.View.VISIBLE)
+                setViewVisibility(R.id.widget_row_bar,if(row.heading || row.color==Color.TRANSPARENT) android.view.View.GONE else android.view.View.VISIBLE)
+                val tint=androidx.core.graphics.ColorUtils.blendARGB(if(dark)0xff252932.toInt() else Color.WHITE,row.color,if(dark).25f else .12f)
+                val flat=row.heading || row.color==Color.TRANSPARENT
+                setInt(R.id.widget_row_card,"setBackgroundResource",if(flat) android.R.color.transparent else if(dark) R.drawable.widget_card_dark else R.drawable.widget_card)
+                if(android.os.Build.VERSION.SDK_INT>=31) setColorStateList(R.id.widget_row_card,"setBackgroundTintList",android.content.res.ColorStateList.valueOf(if(flat) Color.TRANSPARENT else tint))
+                setInt(R.id.widget_row_bar,"setColorFilter",row.color)
+                setViewVisibility(R.id.widget_done,if(row.eventId!=0L) android.view.View.VISIBLE else android.view.View.GONE)
+                setImageViewResource(R.id.widget_done_icon,if(row.done) R.drawable.widget_checked else R.drawable.widget_unchecked)
+                setContentDescription(R.id.widget_done,if(row.done) "撤销完成：${row.title}" else "完成：${row.title}")
+                val flags=android.graphics.Paint.ANTI_ALIAS_FLAG or if(row.done) android.graphics.Paint.STRIKE_THRU_TEXT_FLAG else 0
+                setInt(R.id.widget_row_title,"setPaintFlags",flags)
+                setInt(R.id.widget_row_info,"setPaintFlags",flags)
+                if(row.eventId!=0L) setOnClickFillInIntent(R.id.widget_done,Intent().putExtra("eventId",row.eventId))
+                setOnClickFillInIntent(R.id.widget_row_root,if(row.eventId!=0L) Intent().putExtra("agendaOpenId",row.eventId) else Intent().putExtra("widgetTable",tableId))
+            }
+        }
+
+        override fun getCount() = rows.size
+
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getViewTypeCount() = 1
+
+        override fun hasStableIds() = false
+
+        override fun getLoadingView(): RemoteViews? = null
+
+        override fun onDestroy() {
+            rows = emptyList()
+        }
+    }
+}

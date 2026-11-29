@@ -10,8 +10,8 @@ upstream copyright and Apache-2.0 license notices. Gson: Apache-2.0.
 Jsoup: MIT. JExcelAPI 2.6.12: LGPL-2.1. JUnit: EPL-1.0.
 See docs/THIRD_PARTY.md for upstream source and license information.
 
-The repository does not include the original analyzed application APK,
-decompiled application code, decoded legacy page layouts, proprietary
-illustrations, reverse-engineering tools, or maintainer signing keys.
+The repository includes application source, synthetic test fixtures and public documentation. Maintainer signing keys and local build tools are excluded.
 School names and public URLs are navigation metadata, not an endorsement
 or a promise that every school system has been tested.
+
+Apple Tri-Tone audio is owned by Apple Inc. and is excluded from the Apache-2.0 license of this project. See docs/APPLE_AUDIO.txt for provenance and original-file checksums.

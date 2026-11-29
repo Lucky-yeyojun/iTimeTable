@@ -29,6 +29,8 @@ iTimeTable 是一款开源 Android 课表应用。课程安排、周数、教室
 
 预览使用合成示例课程和应用真实截图；宣传排版可通过 `scripts/render-previews.py` 重新生成。[查看原始界面](docs/screenshots/)。当前提供 Android 版本。
 
+新增候选版支持四类课程与日程组件、可撤销完成状态、日程与课程合并，以及学校页直接输入网址。[本轮更新说明](docs/UPDATE-1.4.0-rc4.txt)。
+
 ## 下载
 
 **[前往 GitHub Releases 下载 APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)**
@@ -51,10 +53,21 @@ APK 由维护者签名，可用于后续版本覆盖更新。自行构建的调�
 - **开箱即可用的课表外观**：课程高度 63、圆角 6、不透明度 75%、字号 13；升级同步推荐参数并保留背景及其他选项，可在外观页撤销。
 - **干净的默认背景**：默认开启纯色背景，关闭后可使用浅蓝到浅紫的渐变；空课表不再显示内置日历插画，也可选择自己的背景。
 - **导入和备份**：教务网页、CSV、HTML、Excel 与兼容备份文件；支持备份、CSV 和 ICS 导出。
-- **走出应用也能看课**：今日、本周、近日桌面小组件，以及课程提醒。
+- **走出应用也能看课**：今日与本周课表、今日与本周日程四类桌面小组件，以及课程提醒。
 - **轻盈的原生界面**：Kotlin / Jetpack Compose 与 Android Views，玻璃悬浮栏、分组卡片和柔和的交互动画。
 
-“日程”目前是预留入口，尚未提供独立日程管理。学校入口列表不等于全部学校均已完成适配，真实教务导入请以预览结果为准。
+**日程（1.4.0 候选版）**：支持全天、多日、重复、自定义颜色标签与备注，独立开启强提醒和通知倒计时。[提醒与权限说明](docs/AGENDA.txt)。学校入口列表不等于全部学校均已完成适配，真实教务导入请以预览结果为准。
+
+<details>
+<summary>日程与日期选择（1.4.0 候选版）</summary>
+
+<table><tr>
+<td><img src="docs/agenda/agenda.png" alt="本地日程卡片"></td>
+<td><img src="docs/agenda/calendar.png" alt="悬浮日期选择"></td>
+<td><img src="docs/agenda/compact-dark.png" alt="小屏与大字体深色月历"></td>
+</tr></table>
+
+</details>
 
 ## 本地优先
 
@@ -101,6 +114,8 @@ Windows 使用 `gradlew.bat`。源码不携带签名私钥；调试构建使用 
 
 ## 许可与致谢
 
-本项目独立编写的代码和资源以 **[Apache License 2.0](LICENSE)** 发布。依赖各自遵循上游许可，见 [第三方清单](docs/THIRD_PARTY.md) 和 [NOTICE](NOTICE)。
+本项目独立编写的代码和资源以 **[Apache License 2.0](LICENSE)** 发布。苹果原版提醒音频的权利归 Apple Inc.，不适用源代码许可证，来源见 [音频说明](docs/APPLE_AUDIO.txt)。依赖各自遵循上游许可，见 [第三方清单](docs/THIRD_PARTY.md) 和 [NOTICE](NOTICE)。
 
 项目介绍页的信息组织参考 [LocalSend](https://github.com/localsend/localsend)，宣传图排版参考应用商店常见的标题与设备展示方式；没有使用 LocalSend、YouTube 的商标或内容素材。
+
+发布前请按 [Release 发布步骤](docs/RELEASING.md) 检查对应提交、APK 与校验文件。

@@ -1,1 +1,1 @@
-<resources><style name="Theme.WakeUP" parent="Theme.WakeUP.Base"><item name="android:windowLightNavigationBar">true</item></style></resources>
+<resources><style name="Theme.itimetable" parent="Theme.itimetable.Base"><item name="android:windowLightNavigationBar">true</item></style></resources>

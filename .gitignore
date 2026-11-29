@@ -12,6 +12,8 @@ signing/
 *.keystore
 *.pem
 *.key
+*.apk
+*.idsig
 .env*
 tools/
 analysis/

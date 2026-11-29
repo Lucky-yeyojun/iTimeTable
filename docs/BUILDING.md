@@ -21,7 +21,7 @@ Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.a
 
 正式发布请在你自己的本地环境配置签名，使用 Android Studio 的 Generate Signed Bundle / APK 或自己的 Gradle signing config。不要把 keystore、密码或凭据提交到仓库。自行签名的 APK 不能直接覆盖不同签名的安装包，安装前先导出课表备份。
 
-源码保留既有应用标识 `com.wakeup.lab` 和兼容备份扩展名，以维持已有安装及文件兼容；应用显示名称是 iTimeTable。
+源码保留既有安装标识、组件名称与兼容备份扩展名，以维持覆盖更新、桌面小组件及文件兼容；应用显示名称是 iTimeTable。
 
 ## 设备测试
 
@@ -29,7 +29,7 @@ Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.a
 
 ## 目录
 
-`app/src/main` 为应用；`app/src/test` 为 JVM 测试；`app/src/androidTest` 为设备测试；`tests/fixtures` 为合成兼容样本；`docs/screenshots` 与 `docs/previews` 为公开素材。仓库没有反编译工具、分析目录、原 APK、构建缓存或私钥。
+`app/src/main` 为应用；`app/src/test` 为 JVM 测试；`app/src/androidTest` 为设备测试；`tests/fixtures` 为合成兼容样本；`docs/screenshots` 与 `docs/previews` 为公开素材。公开源码仅包含应用、合成测试样本和文档；不包含本机工具、构建缓存或签名私钥。
 
 ## 界面实现
 

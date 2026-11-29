@@ -1,0 +1,6 @@
+Apple 原版三全音
+原文件：sms-received1.caf
+公开来源：https://github.com/extratone/macOSsystemsounds/blob/main/caf/sms-received1.caf
+CAF SHA-256：737b971fc6be6fa1864b32c94a6f703db4f68139ecc5e5b76185fd98c131f337
+Android 播放文件：ios_tritone.wav。仅从 CAF 取出原始 PCM 封装为 WAV，采样内容逐字节一致，没有合成、重采样或音色仿制。
+音频权利归 Apple Inc.，不适用本项目源代码的 Apache-2.0 许可；仓库代码许可证不代表该音频的权利许可。

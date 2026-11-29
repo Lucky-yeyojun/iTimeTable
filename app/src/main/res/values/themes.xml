@@ -1,10 +1,10 @@
 <resources>
-    <style name="Theme.WakeUP.Base" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.itimetable.Base" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#FF2D65</item><item name="colorSecondary">#FF2D65</item>
         <item name="android:fontFamily">sans</item><item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#FDFBFF</item><item name="android:navigationBarColor">#FDFBFF</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#FDFBFF</item>
     </style>
-    <style name="Theme.WakeUP" parent="Theme.WakeUP.Base"/>
+    <style name="Theme.itimetable" parent="Theme.itimetable.Base"/>
 </resources>

@@ -4,22 +4,39 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
-    <application android:name=".LabApplication" android:theme="@style/Theme.WakeUP" android:label="@string/app_name" android:icon="@mipmap/ic_launcher_itimetable" android:roundIcon="@mipmap/ic_launcher_itimetable" android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="true">
+    <application android:name=".LabApplication" android:theme="@style/Theme.itimetable" android:label="@string/app_name" android:icon="@mipmap/ic_launcher_itimetable" android:roundIcon="@mipmap/ic_launcher_itimetable" android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="true">
         <activity android:name=".ui.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="wakeuplab"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="itimetablelab"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:scheme="file"/><data android:mimeType="application/octet-stream"/><data android:mimeType="text/*"/></intent-filter>
         </activity>
         <receiver android:name=".integration.ReminderReceiver" android:exported="false"/>
+        <receiver android:name=".integration.AgendaCompletionReceiver" android:exported="false"/>
+        <receiver android:name=".integration.WidgetActionReceiver" android:exported="false"/>
+        <receiver android:name=".integration.AgendaDayWidget" android:label="今日日程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/agenda_day_widget"/></receiver>
+        <receiver android:name=".integration.AgendaWeekWidget" android:label="本周日程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/agenda_week_widget"/></receiver>
+        <receiver android:name=".integration.AgendaReminderReceiver" android:exported="false"/>
+        <service android:name=".integration.AgendaAlarmService" android:exported="false" android:foregroundServiceType="specialUse|mediaPlayback">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled calendar event alarm with vibration or ringtone, stopped by the user or after two minutes"/>
+        </service>
         <service android:name=".integration.CourseWidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/>
         <activity android:name=".ui.WidgetConfigActivity" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter></activity>
-        <receiver android:name=".integration.ListWidget" android:label="今日课程（彩色列表）" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/list_widget"/></receiver>
-        <receiver android:name=".integration.RefreshReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.DATE_CHANGED"/></intent-filter></receiver>
-        <receiver android:name=".integration.WeekWidget" android:label="本周课程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/week_widget"/></receiver>
-        <receiver android:name=".integration.TodayWidget" android:label="今日课程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget"/></receiver>
-        <receiver android:name=".integration.NextWidget" android:label="近日课程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/next_widget"/></receiver>
+        <receiver android:name=".integration.ListWidget" android:label="今日课程（彩色列表）" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
+        <receiver android:name=".integration.RefreshReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+        <receiver android:name=".integration.WeekWidget" android:label="本周课表" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/week_widget"/></receiver>
+        <receiver android:name=".integration.TodayWidget" android:label="今日课表" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget"/></receiver>
+        <receiver android:name=".integration.NextWidget" android:label="近日课程" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
-    </application>
+    <receiver android:name="${installationId}.integration.WeekWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
+<receiver android:name="${installationId}.integration.TodayWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
+<receiver android:name="${installationId}.integration.NextWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
+<receiver android:name="${installationId}.integration.ListWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/legacy_widget"/></receiver>
+<activity-alias android:name="${installationId}.ui.MainActivity" android:targetActivity=".ui.MainActivity" android:exported="true"/></application>
 </manifest>

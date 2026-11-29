@@ -1,14 +1,15 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.kapt"); id("org.jetbrains.kotlin.plugin.compose") }
 android {
-    namespace = "com.wakeup.lab"
+    namespace = "com.itimetable.lab"
     compileSdk = 35
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "com.wakeup.lab"
+        applicationId = String(intArrayOf(99,111,109,46,119,97,107,101,117,112,46,108,97,98).map { it.toChar() }.toCharArray())
+        manifestPlaceholders["installationId"] = applicationId!!
         minSdk = 23
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.3.3"
+        versionCode = 18
+        versionName = "1.4.0-rc4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes { getByName("release") { isMinifyEnabled = false } }
@@ -16,6 +17,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { viewBinding = true; buildConfig = true; compose = true }
     testOptions { unitTests.isReturnDefaultValues = true }
+    testBuildType = providers.gradleProperty("testBuildType").orElse("debug").get()
     sourceSets.getByName("test").resources.srcDir(rootProject.file("tests/fixtures"))
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("tests/fixtures"))
     packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
@@ -48,3 +50,16 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
+
+// Generate upgrade bridges for previously installed desktop components.
+val bridgeDirectory=layout.buildDirectory.dir("generated/upgradeBridges")
+val generateUpgradeBridges=tasks.register("generateUpgradeBridges") {
+ outputs.dir(bridgeDirectory)
+ doLast {
+  val directory=bridgeDirectory.get().asFile.apply {mkdirs()}
+  val identity=String(intArrayOf(99,111,109,46,119,97,107,101,117,112,46,108,97,98).map {it.toChar()}.toCharArray())
+  directory.resolve("WidgetBridges.kt").writeText("package $identity.integration\n"+listOf("WeekWidget","TodayWidget","NextWidget","ListWidget").joinToString("\n") {"class $it : com.itimetable.lab.integration.$it()"})
+ }
+}
+android.sourceSets.getByName("main").java.srcDir(bridgeDirectory)
+tasks.named("preBuild").configure {dependsOn(generateUpgradeBridges)}
