@@ -1,5 +1,7 @@
 # Development workflow
 
+At the start of a new chat, read `docs/DEVELOPMENT_HANDOFF.txt`, inspect current Git status and recent commits, and reconcile the recorded baseline with any newer changes before editing.
+
 For every repair or improvement:
 
 1. Inspect the working tree and preserve existing work.

@@ -19,5 +19,6 @@ tools/
 analysis/
 reference/
 artifacts/
+releases/
 publication/
 __pycache__/
