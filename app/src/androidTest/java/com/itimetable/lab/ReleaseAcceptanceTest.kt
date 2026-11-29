@@ -207,13 +207,13 @@ class ReleaseAcceptanceTest {
             scenario.onActivity { it.openGlassTab("settings") }
             scenario.onActivity {
                 val labels = views(it.root).filterIsInstance<TextView>().map { label -> label.text.toString() }
-                for (group in listOf("当前课表", "外观与显示", "提醒与工具", "本地数据", "应用与帮助")) assertTrue(labels.contains(group))
+                for (group in listOf("课表", "显示与提醒", "数据与工具", "应用")) assertTrue(labels.contains(group))
                 assertFalse(labels.contains("高级功能"))
             }
             capture("01-settings.png")
-            click(scenario, "课表数据")
+            click(scenario, "当前课表")
             scenario.onActivity { assertFalse(views(it.root).filterIsInstance<TextView>().any { label -> label.text.toString() == "课程格子高度" }) }
-            for (screen in listOf("appearance", "scheduleDisplay", "times", "courses", "tables", "reminderSettings", "advanced", "generalSettings", "about", "help", "widget", "import", "agenda")) {
+            for (screen in listOf("appearanceHub", "remindersHub", "dataHub", "appearance", "scheduleDisplay", "times", "courses", "tables", "reminderSettings", "advanced", "generalSettings", "about", "help", "widget", "import", "agenda")) {
                 scenario.onActivity {
                     it.screen = screen
                     it.render()

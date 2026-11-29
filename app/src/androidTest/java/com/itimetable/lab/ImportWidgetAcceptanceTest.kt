@@ -1,0 +1,406 @@
+package com.itimetable.lab
+
+import android.appwidget.*
+import android.content.*
+import android.os.*
+import android.view.*
+import android.widget.*
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.*
+import com.google.gson.JsonParser
+import com.itimetable.lab.data.*
+import com.itimetable.lab.domain.*
+import com.itimetable.lab.integration.*
+import com.itimetable.lab.ui.*
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 31)
+class ImportWidgetAcceptanceTest {
+    private val instrument = InstrumentationRegistry.getInstrumentation()
+    private val context = instrument.targetContext
+    private val device = UiDevice.getInstance(instrument)
+    private val repo
+        get() = (context.applicationContext as LabApplication).repository
+
+    private var previous = emptyMap<String, String>()
+    private var table = 0L
+    private val checkpoint
+        get() = File(context.cacheDir, "import-widget-test-settings.json")
+
+    private var idle = 0L
+    private val keys =
+        listOf(
+            "currentTable",
+            "theme",
+            "liquidGlass",
+            "mergeAgendaCourses",
+            "widgetStyle.week",
+            "widgetStyle.day",
+            "widgetStyle.courseDay",
+        )
+
+    private fun all(view: View): List<View> =
+        listOf(view) +
+            if (view is ViewGroup) (0 until view.childCount).flatMap { all(view.getChildAt(it)) }
+            else emptyList()
+
+    private fun await(label: String, condition: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + 15000
+        while (!condition() && SystemClock.uptimeMillis() < end) SystemClock.sleep(100)
+        assertTrue(label, condition())
+    }
+
+    @Before
+    fun setup() = runBlocking {
+        repo.initialize()
+        if (checkpoint.exists()) {
+            val saved =
+                repo.gson.fromJson<Map<String, String>>(
+                    checkpoint.readText(),
+                    object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type,
+                )
+            keys.forEach { key ->
+                saved[key]?.let { repo.setting(key, it) } ?: repo.removeSetting(key)
+            }
+            saved["fixtureTable"]?.toLongOrNull()?.let { id ->
+                if (repo.dao.table(id)?.name == "组件与导入验收") {
+                    repo.dao.deleteTable(id)
+                    repo.removeSetting("appearanceBefore140.$id")
+                }
+            }
+        }
+        previous = repo.settings()
+        checkpoint.writeText(repo.gson.toJson(previous))
+        idle = Configurator.getInstance().waitForIdleTimeout
+        Configurator.getInstance().waitForIdleTimeout = 100
+        table =
+            repo.dao.insert(
+                Table(
+                    name = "组件与导入验收",
+                    startDate = Rules.monday(LocalDate.now()).toString(),
+                    nodes = 16,
+                )
+            )
+        checkpoint.writeText(repo.gson.toJson(previous + ("fixtureTable" to table.toString())))
+        repo.setting("currentTable", table.toString())
+        repo.setting("theme", "浅色")
+        repo.setting("liquidGlass", "true")
+        repo.setting("mergeAgendaCourses", "false")
+        repo.setting(
+            "widgetStyle.week",
+            repo.gson.toJson(WidgetStyles.get(emptyMap(), "week").copy(hideUntimedRows = false)),
+        )
+        repo.setting("widgetStyle.day", "")
+        repo.setting("widgetStyle.courseDay", "")
+        val record = repo.dao.table(table)!!
+        for (day in 1..7) repo.saveCourse(
+            record,
+            CourseDraft(
+                if (day == LocalDate.now().dayOfWeek.value) "数据结构与算法"
+                else listOf("高等数学", "大学英语", "线性代数", "程序设计", "大学物理", "实验课程", "课程设计")[day - 1],
+                Transfer.palette[day % Transfer.palette.size],
+                meetings =
+                    mutableListOf(
+                        Meeting(
+                            day = day,
+                            startNode = if (day % 2 == 0) 3 else 1,
+                            step = 2,
+                            room = "教学楼${day}01",
+                            teacher = "示例教师",
+                        )
+                    ),
+            ),
+        )
+        repo.saveCourse(
+            record,
+            CourseDraft(
+                "晚间实验",
+                meetings = mutableListOf(Meeting(day = 1, startNode = 15, step = 2, room = "实验楼")),
+            ),
+        )
+    }
+
+    @After
+    fun cleanup() = runBlocking {
+        repo.dao.deleteTable(table)
+        repo.removeSetting("appearanceBefore140.$table")
+        keys.forEach { key ->
+            previous[key]?.let { repo.setting(key, it) } ?: repo.removeSetting(key)
+        }
+        checkpoint.delete()
+        SystemRefresh.update(context)
+        instrument.uiAutomation.dropShellPermissionIdentity()
+        Configurator.getInstance().waitForIdleTimeout = idle
+    }
+
+    private fun shot(name: String) {
+        val dir =
+            File(context.getExternalFilesDir(null), "import-widget-acceptance").apply { mkdirs() }
+        SystemClock.sleep(200)
+        assertTrue(device.takeScreenshot(File(dir, "$name.png")))
+    }
+
+    private fun home(s: ActivityScenario<MainActivity>) {
+        assertNotNull(device.wait(Until.findObject(By.desc("课表导航")), 12000))
+        s.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
+    private fun host(provider: Class<*>, block: (Int, ActivityScenario<MainActivity>) -> Unit) {
+        val manager = AppWidgetManager.getInstance(context)
+        val host = AppWidgetHost(context, 20261130)
+        val id = host.allocateAppWidgetId()
+        try {
+            instrument.uiAutomation.adoptShellPermissionIdentity(
+                "android.permission.BIND_APPWIDGET"
+            )
+            try {
+                assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(context, provider)))
+            } finally {
+                instrument.uiAutomation.dropShellPermissionIdentity()
+            }
+            runBlocking {
+                repo.setting("widget.$id.table", table.toString())
+                SystemRefresh.update(context)
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { s ->
+                home(s)
+                s.onActivity { a ->
+                    val view = host.createView(a, id, manager.getAppWidgetInfo(id))
+                    a.setContentView(
+                        FrameLayout(a).apply {
+                            setBackgroundColor(0xffe9edf5.toInt())
+                            addView(
+                                view,
+                                FrameLayout.LayoutParams(a.dp(336), a.dp(460), Gravity.CENTER),
+                            )
+                        }
+                    )
+                    host.startListening()
+                    view.updateAppWidgetSize(Bundle(), 336, 460, 336, 460)
+                }
+                runBlocking { SystemRefresh.update(context) }
+                block(id, s)
+            }
+        } finally {
+            host.stopListening()
+            host.deleteAppWidgetId(id)
+            runBlocking { repo.removeSettingsWithPrefix("widget.$id.") }
+        }
+    }
+
+    @Test
+    fun weeklyGridUsesNativeScrollingAndKeepsLatePeriods() {
+        host(WeekWidget::class.java) { _, s ->
+            assertNotNull(device.wait(Until.findObject(By.desc("第 1 节课表")), 15000))
+            s.onActivity { a ->
+                val nodes = all(a.window.decorView)
+                val list = nodes.filterIsInstance<ListView>().first { it.id == R.id.widget_list }
+                assertEquals(16, list.count)
+                assertEquals(View.GONE, nodes.first { it.id == R.id.widget_image }.visibility)
+                assertNotNull(
+                    (nodes.first { it.id == R.id.widget_week_header } as ImageView).drawable
+                )
+            }
+            shot("01-week-course")
+            s.onActivity { a ->
+                all(a.window.decorView)
+                    .filterIsInstance<ListView>()
+                    .first { it.id == R.id.widget_list }
+                    .setSelection(14)
+            }
+            assertNotNull(device.wait(Until.findObject(By.desc("第 15 节课表")), 8000))
+            shot("02-week-late-periods")
+        }
+    }
+
+    @Test
+    fun widgetWeekNavigationRunsInHostAndCanReturnToCurrentWeek() {
+        host(WeekWidget::class.java) { id, s ->
+            assertNotNull(device.wait(Until.findObject(By.desc("下一周")), 10000))
+            device.findObject(By.desc("下一周")).click()
+            await("next week saved") {
+                runBlocking { repo.settings()["widget.$id.weekOffset"] == "1" }
+            }
+            assertNotNull(device.wait(Until.findObject(By.text("第 2 周 · 点此返回本周")), 7000))
+            s.onActivity { a ->
+                assertTrue(all(a.window.decorView).any { it is AppWidgetHostView })
+            }
+            device.findObject(By.desc("返回本周")).click()
+            await("current week restored") {
+                runBlocking { repo.settings()["widget.$id.weekOffset"] == "0" }
+            }
+            assertNotNull(device.wait(Until.findObject(By.text("第 1 周 · 点此返回本周")), 7000))
+        }
+    }
+
+    @Test
+    fun weeklyHostResizesAndSupportsDarkAppearance() {
+        host(WeekWidget::class.java) { id, s ->
+            for ((width, height) in listOf(336 to 460, 160 to 180, 160 to 120)) {
+                s.onActivity { a ->
+                    val view = all(a.window.decorView).filterIsInstance<AppWidgetHostView>().first()
+                    view.layoutParams =
+                        view.layoutParams.apply {
+                            this.width = a.dp(width)
+                            this.height = a.dp(height)
+                        }
+                    view.updateAppWidgetSize(Bundle(), width, height, width, height)
+                }
+                runBlocking { SystemRefresh.update(context) }
+                SystemClock.sleep(700)
+                val availableHeight =
+                    AppWidgetManager.getInstance(context)
+                        .getAppWidgetOptions(id)
+                        .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                shot("03-week-${width}x$height")
+                if (availableHeight >= 170)
+                    assertNotNull(device.wait(Until.findObject(By.desc("下一周")), 10000))
+                else assertNotNull(device.wait(Until.findObject(By.desc("第 1 节课表")), 10000))
+                s.onActivity { a ->
+                    val nodes = all(a.window.decorView)
+                    val list = nodes.first { it.id == R.id.widget_list } as ListView
+                    assertTrue(list.height > 0)
+                    assertTrue(
+                        "First period fits the available area",
+                        list.getChildAt(0).height <= list.height,
+                    )
+                    assertEquals(
+                        if (availableHeight >= 170) View.VISIBLE else View.GONE,
+                        nodes.first { it.id == R.id.widget_week_navigation }.visibility,
+                    )
+                    assertTrue(nodes.none { it is TextView && it.text.contains("Problem loading") })
+                }
+                shot("03-week-${width}x$height")
+            }
+            s.onActivity { a ->
+                val view = all(a.window.decorView).filterIsInstance<AppWidgetHostView>().first()
+                view.layoutParams =
+                    view.layoutParams.apply {
+                        width = a.dp(336)
+                        height = a.dp(460)
+                    }
+                view.updateAppWidgetSize(Bundle(), 336, 460, 336, 460)
+            }
+            runBlocking {
+                repo.setting("widget.$id.dark", "true")
+                SystemRefresh.update(context)
+            }
+            SystemClock.sleep(500)
+            shot("04-week-dark")
+        }
+    }
+
+    @Test
+    fun todayCoursesUseCardsWithPeriodLocationAndNoCompletionCheckbox() {
+        host(TodayWidget::class.java) { _, s ->
+            assertNotNull(device.wait(Until.findObject(By.text("数据结构与算法")), 15000))
+            assertNotNull(device.findObject(By.textContains("教学楼")))
+            s.onActivity { a ->
+                val nodes = all(a.window.decorView)
+                assertTrue(
+                    nodes.filter { it.id == R.id.widget_done }.all { it.visibility == View.GONE }
+                )
+                assertTrue(
+                    nodes.filter { it.id == R.id.widget_row_card }.all { it.background != null }
+                )
+            }
+            shot("05-today-course")
+        }
+    }
+
+    @Test
+    fun settingsCategoriesOpenTheirOwnedControls() {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            home(s)
+            s.onActivity { it.openGlassTab("settings") }
+            shot("06-settings")
+            assertNotNull(device.wait(Until.findObject(By.text("外观与显示")), 7000))
+            device.findObject(By.text("外观与显示")).click()
+            assertNotNull(device.wait(Until.findObject(By.text("课表外观")), 7000))
+            assertNotNull(device.findObject(By.text("合并日程与课程")))
+            shot("07-display-settings")
+            s.onActivity { it.openGlassTab("settings") }
+            device.findObject(By.text("提醒设置")).click()
+            assertNotNull(device.wait(Until.findObject(By.text("提醒声音与震感")), 7000))
+            assertNotNull(device.findObject(By.text("课程提醒")))
+            s.onActivity { it.openGlassTab("settings") }
+            device.findObject(By.text("导入、备份与导出")).click()
+            assertNotNull(device.wait(Until.findObject(By.text("教务与文件导入")), 7000))
+            assertNotNull(device.findObject(By.text("备份与导出")))
+        }
+    }
+
+    @Test
+    fun livePageCaptureReadsRuntimeCoursesAndNestedFramesLocally() {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            home(s)
+            val html =
+                """<html><head><meta charset="utf-8"></head><body><p>课程列表</p><script>window.courseList=JSON.parse('[{"kcmc":"动态课程","xqj":2,"jcs":"1-2","zcd":"1-16"}]');</script><iframe srcdoc='<script>window.kbList=[{"kcmc":"嵌入课程","xqj":3,"jcs":"3-4","zcd":"1-8"}];</script>'></iframe></body></html>"""
+            s.onActivity { a ->
+                a.schoolName = "课程页面"
+                a.schoolUrl = ""
+                a.navigate("web")
+                a.webView!!.loadDataWithBaseURL(
+                    "https://courses.example/",
+                    html,
+                    "text/html",
+                    "utf-8",
+                    null,
+                )
+            }
+            var parsed: ParsedSchedule? = null
+            await("page snapshot ready") {
+                val latch = CountDownLatch(1)
+                val value = AtomicReference<String>()
+                s.onActivity { a ->
+                    a.webView!!.evaluateJavascript(
+                        a.assets.open("course-page.js").bufferedReader().use { it.readText() }
+                    ) {
+                        value.set(it)
+                        latch.countDown()
+                    }
+                }
+                assertTrue(latch.await(5, TimeUnit.SECONDS))
+                parsed =
+                    runCatching {
+                            CoursePageImport.read(JsonParser.parseString(value.get()).asString)
+                        }
+                        .getOrNull()
+                parsed?.courses?.size == 2
+            }
+            assertEquals(setOf("动态课程", "嵌入课程"), parsed!!.courses.map { it.name }.toSet())
+            s.onActivity { it.previewImport(parsed!!) }
+            assertNotNull(device.wait(Until.findObject(By.text("导入预览")), 7000))
+            assertNotNull(device.findObject(By.desc("第一周的第一天 日期选择")))
+            shot("08-import-preview")
+        }
+    }
+
+    @Test
+    fun courseWidgetPlusKeepsBoundTable() {
+        host(WeekWidget::class.java) { _, s ->
+            lateinit var original: Intent
+            s.onActivity { original = Intent(it.intent) }
+            assertNotNull(device.wait(Until.findObject(By.desc("添加")), 10000))
+            device.findObject(By.desc("添加")).click()
+            assertNotNull(device.wait(Until.findObject(By.text("添加课程")), 10000))
+            s.onActivity {
+                assertEquals("editor", it.screen)
+                assertEquals(table, it.data.table.id)
+                it.editorSheet?.dismiss()
+                it.intent = original
+            }
+        }
+    }
+}

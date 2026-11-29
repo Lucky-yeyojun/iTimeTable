@@ -1,0 +1,1 @@
+<android.widget.ImageView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_week_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:scaleType="fitCenter" android:contentDescription="课表节次"/>

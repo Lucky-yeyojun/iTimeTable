@@ -1,10 +1,68 @@
 package com.itimetable.lab.integration
+
 import android.content.*
+import com.itimetable.lab.LabApplication
+import com.itimetable.lab.domain.Rules
+import com.itimetable.lab.domain.WeekWidgetLayout
 import com.itimetable.lab.ui.MainActivity
-class WidgetActionReceiver:BroadcastReceiver(){
- override fun onReceive(context:Context,intent:Intent){
-  if(intent.hasExtra("eventId")) context.sendBroadcast(Intent(context,AgendaCompletionReceiver::class.java).putExtra("eventId",intent.getLongExtra("eventId",-1)))
-  else if(intent.hasExtra("agendaOpenId")) context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("agendaEventId",intent.getLongExtra("agendaOpenId",-1)))
-  else context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("widgetTable",intent.getLongExtra("widgetTable",-1)))
- }
+import kotlinx.coroutines.*
+
+class WidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("weekDelta")) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val id = intent.getIntExtra("widgetId", -1)
+                    if (
+                        id < 0 ||
+                            android.appwidget.AppWidgetManager.getInstance(context)
+                                .getAppWidgetInfo(id)
+                                ?.provider
+                                ?.className
+                                ?.substringAfterLast('.') != "WeekWidget"
+                    )
+                        return@launch
+                    val repo = (context.applicationContext as LabApplication).repository
+                    val data = repo.snapshot()
+                    val table =
+                        data.tables.firstOrNull {
+                            it.id == data.settings["widget.$id.table"]?.toLongOrNull()
+                        } ?: data.table
+                    val current = Rules.week(table.startDate).coerceIn(1, table.maxWeek)
+                    val delta = intent.getIntExtra("weekDelta", 0).coerceIn(-1, 1)
+                    val selected =
+                        WeekWidgetLayout.week(
+                            current,
+                            data.settings["widget.$id.weekOffset"]?.toIntOrNull() ?: 0,
+                            table.maxWeek,
+                        )
+                    val next =
+                        if (delta == 0) current else (selected + delta).coerceIn(1, table.maxWeek)
+                    repo.setting("widget.$id.weekOffset", (next - current).toString())
+                    SystemRefresh.update(context, reminders = false)
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+        if (intent.hasExtra("eventId"))
+            context.sendBroadcast(
+                Intent(context, AgendaCompletionReceiver::class.java)
+                    .putExtra("eventId", intent.getLongExtra("eventId", -1))
+            )
+        else if (intent.hasExtra("agendaOpenId"))
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("agendaEventId", intent.getLongExtra("agendaOpenId", -1))
+            )
+        else
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("widgetTable", intent.getLongExtra("widgetTable", -1))
+            )
+    }
 }

@@ -248,7 +248,19 @@ object Widgets {
                 ListWidget::class.java,
             )
             .forEach { cls ->
-                val ids = (manager.getAppWidgetIds(ComponentName(context, cls)).toList()+manager.getAppWidgetIds(ComponentName(context,com.itimetable.lab.domain.compatibilityInstallationId()+".integration."+cls.simpleName)).toList()).distinct()
+                val ids =
+                    (manager.getAppWidgetIds(ComponentName(context, cls)).toList() +
+                            manager
+                                .getAppWidgetIds(
+                                    ComponentName(
+                                        context,
+                                        com.itimetable.lab.domain.compatibilityInstallationId() +
+                                            ".integration." +
+                                            cls.simpleName,
+                                    )
+                                )
+                                .toList())
+                        .distinct()
                 ids.forEach { id ->
                     val wanted = current.settings["widget.$id.table"]?.toLongOrNull()
                     val t = current.tables.find { it.id == wanted } ?: current.table
@@ -262,11 +274,28 @@ object Widgets {
                                     repo.times(current.timeTables.find { it.id == t.timeTableId }),
                                 courses = repo.dao.courses(t.id),
                             )
-                    val views = RemoteViews(context.packageName, R.layout.widget)
+                    val views =
+                        RemoteViews(
+                            context.packageName,
+                            if (cls == WeekWidget::class.java) R.layout.widget_week
+                            else if (
+                                cls == TodayWidget::class.java ||
+                                    cls == NextWidget::class.java ||
+                                    cls == ListWidget::class.java
+                            )
+                                R.layout.widget_course
+                            else R.layout.widget,
+                        )
                     val look =
                         WidgetStyles.get(
                             current.settings,
-                            if (cls == WeekWidget::class.java) "week" else "day",
+                            if (cls == WeekWidget::class.java) "week"
+                            else if (
+                                cls == AgendaDayWidget::class.java ||
+                                    cls == AgendaWeekWidget::class.java
+                            )
+                                "day"
+                            else "courseDay",
                         )
                     val dark = current.settings["widget.$id.dark"] == "true"
                     val widgetBackground =
@@ -274,61 +303,197 @@ object Widgets {
                         else
                             runCatching { Color.parseColor(look.background) }
                                 .getOrDefault(0xfff5f5fc.toInt())
-                    views.setInt(R.id.widget_root,"setBackgroundResource",if(dark) R.drawable.widget_surface_dark else R.drawable.widget_surface)
-                    views.setTextColor(R.id.widget_title, if (dark) Color.WHITE else look.textColor)
+                    val headerColor =
+                        if (dark) Color.WHITE
+                        else if (
+                            cls == AgendaDayWidget::class.java ||
+                                cls == AgendaWeekWidget::class.java
+                        )
+                            0xff17191e.toInt()
+                        else look.textColor
+                    views.setInt(
+                        R.id.widget_root,
+                        "setBackgroundResource",
+                        if (dark) R.drawable.widget_surface_dark else R.drawable.widget_surface,
+                    )
+                    if (
+                        Build.VERSION.SDK_INT >= 31 &&
+                            cls != AgendaDayWidget::class.java &&
+                            cls != AgendaWeekWidget::class.java
+                    )
+                        views.setColorStateList(
+                            R.id.widget_root,
+                            "setBackgroundTintList",
+                            android.content.res.ColorStateList.valueOf(widgetBackground),
+                        )
+                    views.setTextColor(R.id.widget_title, headerColor)
                     views.setTextColor(
                         R.id.widget_empty,
                         if (dark) 0xffd0d3e0.toInt() else 0xff646778.toInt(),
                     )
-                    val week = Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek)
-                    views.setViewVisibility(R.id.widget_add,android.view.View.VISIBLE)
-                    views.setImageViewResource(R.id.widget_add_icon,if(dark) R.drawable.widget_add_light else R.drawable.ic_outline_add_24)
-                    val agendaWidget=cls==AgendaDayWidget::class.java || cls==AgendaWeekWidget::class.java
-                    val createAction=if(agendaWidget) "add_schedule" else "add_course"
-                    val create=Intent(context,MainActivity::class.java).setAction(createAction)
-                        .setData(android.net.Uri.parse("itimetablelab://$createAction/$id"))
-                        .putExtra("action",createAction)
-                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    if(!agendaWidget) create.putExtra("widgetTable",t.id)
-                    views.setOnClickPendingIntent(R.id.widget_add,PendingIntent.getActivity(context,id+900000,create,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                    val today=LocalDate.now()
-                    views.setTextViewText(R.id.widget_title,"${today.monthValue}月${today.dayOfMonth}日 周${Rules.dayNames[today.dayOfWeek.value-1]}")
-                    views.setTextViewText(R.id.widget_subtitle,when(cls){
-                        AgendaWeekWidget::class.java -> "本周日程"
-                        AgendaDayWidget::class.java -> "今天"
-                        WeekWidget::class.java -> "本周课表 · 第 $week 周"
-                        else -> "今日课表 · 第 $week 周"
-                    })
-                    views.setTextColor(R.id.widget_title,if(dark)Color.WHITE else 0xff17191e.toInt())
-                    views.setTextColor(R.id.widget_subtitle,if(dark)0xffc6c9d0.toInt() else 0xff777a80.toInt())
-                    views.setTextViewText(R.id.widget_empty,if(agendaWidget) "暂无日程" else "暂无课程")
-                    views.setTextColor(R.id.widget_next,if(dark)Color.WHITE else 0xff17191e.toInt())
-                    views.setImageViewBitmap(R.id.widget_calendar,WidgetArtwork.calendar(today,dark))
-                    val tomorrow=today.plusDays(1)
-                    val nextAgenda=current.agendaEvents.flatMap {event->AgendaRules.onDate(event.details,tomorrow,ZoneId.systemDefault()).map {it.start to event.details.title}}.minByOrNull {it.first}
-                    views.setTextViewText(R.id.widget_next,if(agendaWidget && nextAgenda!=null) "明天\n${nextAgenda.second}" else "明天\n${if(agendaWidget) "暂无日程" else "下个行程"}")
-                    val options=manager.getAppWidgetOptions(id)
-                    val widgetWidth=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,320).coerceAtLeast(120)
-                    val widgetHeight=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,300).coerceAtLeast(100)
-                    views.setViewVisibility(R.id.widget_footer,if(com.itimetable.lab.domain.WidgetRules.showFooter(widgetWidth,widgetHeight) && cls!=WeekWidget::class.java) android.view.View.VISIBLE else android.view.View.GONE)
-                    val bitmap = if(cls!=WeekWidget::class.java) null else
-                        render(
-                            data.copy(style = look),
-                            if (cls == WeekWidget::class.java) 0
-                            else if (cls == TodayWidget::class.java) 1
-                            else if (cls == ListWidget::class.java) 3 else 2,
-                            current.settings["widget.$id.dark"] == "true", widgetWidth, (widgetHeight-70).coerceAtLeast(100),
+                    val weekOffset = current.settings["widget.$id.weekOffset"]?.toIntOrNull() ?: 0
+                    val week =
+                        WeekWidgetLayout.week(
+                            Rules.week(data.table.startDate),
+                            weekOffset,
+                            data.table.maxWeek,
                         )
-                    views.setImageViewBitmap(R.id.widget_image, bitmap)
-                    val collection = cls != WeekWidget::class.java
-                    views.setViewVisibility(
-                        R.id.widget_image,
-                        if (collection) android.view.View.GONE else android.view.View.VISIBLE,
+                    views.setViewVisibility(R.id.widget_add, android.view.View.VISIBLE)
+                    views.setImageViewResource(
+                        R.id.widget_add_icon,
+                        if (dark) R.drawable.widget_add_light else R.drawable.ic_outline_add_24,
                     )
-                    views.setViewVisibility(
-                        R.id.widget_list,
-                        if (collection) android.view.View.VISIBLE else android.view.View.GONE,
+                    val agendaWidget =
+                        cls == AgendaDayWidget::class.java || cls == AgendaWeekWidget::class.java
+                    val createAction = if (agendaWidget) "add_schedule" else "add_course"
+                    val create =
+                        Intent(context, MainActivity::class.java)
+                            .setAction(createAction)
+                            .setData(android.net.Uri.parse("itimetablelab://$createAction/$id"))
+                            .putExtra("action", createAction)
+                            .addFlags(
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            )
+                    if (!agendaWidget) create.putExtra("widgetTable", t.id)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_add,
+                        PendingIntent.getActivity(
+                            context,
+                            id + 900000,
+                            create,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        ),
                     )
+                    val today = LocalDate.now()
+                    views.setTextViewText(
+                        R.id.widget_title,
+                        "${today.monthValue}月${today.dayOfMonth}日 周${Rules.dayNames[today.dayOfWeek.value-1]}",
+                    )
+                    views.setTextViewText(
+                        R.id.widget_subtitle,
+                        when (cls) {
+                            AgendaWeekWidget::class.java -> "本周日程"
+                            AgendaDayWidget::class.java -> "今天"
+                            WeekWidget::class.java -> "本周课表 · 第 $week 周"
+                            else -> "今日课表 · 第 $week 周"
+                        },
+                    )
+                    views.setTextColor(R.id.widget_title, headerColor)
+                    views.setTextColor(
+                        R.id.widget_subtitle,
+                        if (dark) 0xffc6c9d0.toInt() else 0xff777a80.toInt(),
+                    )
+                    views.setTextViewText(R.id.widget_empty, if (agendaWidget) "暂无日程" else "暂无课程")
+                    views.setTextColor(R.id.widget_next, headerColor)
+                    views.setImageViewBitmap(
+                        R.id.widget_calendar,
+                        WidgetArtwork.calendar(today, dark),
+                    )
+                    val tomorrow = today.plusDays(1)
+                    val nextAgenda =
+                        current.agendaEvents
+                            .flatMap { event ->
+                                AgendaRules.onDate(event.details, tomorrow, ZoneId.systemDefault())
+                                    .map { it.start to event.details.title }
+                            }
+                            .minByOrNull { it.first }
+                    val tomorrowWeek = Rules.week(data.table.startDate, tomorrow)
+                    val tomorrowCourse =
+                        data.courses
+                            .flatMap { c -> c.sessions.map { c to it.meeting } }
+                            .filter {
+                                it.second.day == tomorrow.dayOfWeek.value &&
+                                    Rules.active(it.second, tomorrowWeek)
+                            }
+                            .minByOrNull { it.second.startNode }
+                    views.setTextViewText(
+                        R.id.widget_next,
+                        if (agendaWidget) {
+                            if (nextAgenda != null) "明天\n${nextAgenda.second}" else "明天\n暂无日程"
+                        } else
+                            tomorrowCourse?.let {
+                                "明日课程\n${it.first.course.name} · ${it.second.room}"
+                            } ?: "明日课程\n暂无课程",
+                    )
+                    val options = manager.getAppWidgetOptions(id)
+                    val widgetWidth =
+                        options
+                            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
+                            .coerceAtLeast(120)
+                    val widgetHeight =
+                        options
+                            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
+                            .coerceAtLeast(100)
+                    views.setViewVisibility(
+                        R.id.widget_footer,
+                        if (
+                            com.itimetable.lab.domain.WidgetRules.showFooter(
+                                widgetWidth,
+                                widgetHeight,
+                            ) && cls != WeekWidget::class.java
+                        )
+                            android.view.View.VISIBLE
+                        else android.view.View.GONE,
+                    )
+                    if (cls == WeekWidget::class.java) {
+                        views.setViewVisibility(
+                            R.id.widget_subtitle,
+                            if (widgetHeight >= 170) android.view.View.VISIBLE
+                            else android.view.View.GONE,
+                        )
+                        if (widgetHeight < 170)
+                            views.setTextViewText(R.id.widget_title, "第 $week 周")
+                        views.setViewVisibility(
+                            R.id.widget_week_navigation,
+                            if (widgetHeight >= 170) android.view.View.VISIBLE
+                            else android.view.View.GONE,
+                        )
+                        views.setViewVisibility(
+                            R.id.widget_week_header,
+                            if (widgetHeight >= 170) android.view.View.VISIBLE
+                            else android.view.View.GONE,
+                        )
+                        views.setImageViewBitmap(
+                            R.id.widget_week_header,
+                            WeekWidgetRenderer(
+                                    data.copy(style = look),
+                                    week,
+                                    dark,
+                                    widgetWidth - 24,
+                                )
+                                .header(),
+                        )
+                        views.setTextViewText(R.id.widget_week_label, "第 $week 周 · 点此返回本周")
+                        listOf(
+                                R.id.widget_previous to -1,
+                                R.id.widget_next_week to 1,
+                                R.id.widget_week_label to 0,
+                            )
+                            .forEach { (control, delta) ->
+                                val action =
+                                    Intent(context, WidgetActionReceiver::class.java)
+                                        .setData(
+                                            android.net.Uri.parse(
+                                                "itimetable://widget/$id/week/$delta"
+                                            )
+                                        )
+                                        .putExtra("widgetId", id)
+                                        .putExtra("weekDelta", delta)
+                                views.setOnClickPendingIntent(
+                                    control,
+                                    PendingIntent.getBroadcast(
+                                        context,
+                                        id * 10 + delta,
+                                        action,
+                                        PendingIntent.FLAG_UPDATE_CURRENT or
+                                            PendingIntent.FLAG_IMMUTABLE,
+                                    ),
+                                )
+                            }
+                    }
+                    views.setViewVisibility(R.id.widget_image, android.view.View.GONE)
+                    views.setViewVisibility(R.id.widget_list, android.view.View.VISIBLE)
+                    val collection = true
                     if (collection) {
                         val service =
                             Intent(context, CourseWidgetService::class.java)
@@ -359,193 +524,168 @@ object Widgets {
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                         ),
                     )
-                    if(android.os.Build.VERSION.SDK_INT>=31) {
-                        val sizes=options.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty().distinct().take(2)
-                        if(sizes.isNotEmpty()) {
-                            val variants=sizes.associateWith { size -> views.clone().apply {
-                                if(cls==WeekWidget::class.java) setImageViewBitmap(R.id.widget_image,render(data.copy(style=look),0,dark,size.width.toInt().coerceAtLeast(120),(size.height.toInt()-70).coerceAtLeast(100)))
-                                setViewVisibility(R.id.widget_footer,if(com.itimetable.lab.domain.WidgetRules.showFooter(size.width.toInt(),size.height.toInt()) && cls!=WeekWidget::class.java) android.view.View.VISIBLE else android.view.View.GONE)
-                            } }
-                            manager.updateAppWidget(id,RemoteViews(variants))
-                        } else manager.updateAppWidget(id,views)
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        val sizes =
+                            options
+                                .getParcelableArrayList<android.util.SizeF>(
+                                    AppWidgetManager.OPTION_APPWIDGET_SIZES
+                                )
+                                .orEmpty()
+                                .distinct()
+                                .take(2)
+                        if (sizes.isNotEmpty()) {
+                            val variants =
+                                sizes.associateWith { size ->
+                                    views.clone().apply {
+                                        if (cls == WeekWidget::class.java) {
+                                            setViewVisibility(
+                                                R.id.widget_subtitle,
+                                                if (size.height >= 170) android.view.View.VISIBLE
+                                                else android.view.View.GONE,
+                                            )
+                                            setTextViewText(
+                                                R.id.widget_title,
+                                                if (size.height < 170) "第 $week 周"
+                                                else
+                                                    "${today.monthValue}月${today.dayOfMonth}日 周${Rules.dayNames[today.dayOfWeek.value-1]}",
+                                            )
+                                            setViewVisibility(
+                                                R.id.widget_week_navigation,
+                                                if (size.height >= 170) android.view.View.VISIBLE
+                                                else android.view.View.GONE,
+                                            )
+                                            setViewVisibility(
+                                                R.id.widget_week_header,
+                                                if (size.height >= 170) android.view.View.VISIBLE
+                                                else android.view.View.GONE,
+                                            )
+                                            setImageViewBitmap(
+                                                R.id.widget_week_header,
+                                                WeekWidgetRenderer(
+                                                        data.copy(style = look),
+                                                        week,
+                                                        dark,
+                                                        size.width.toInt() - 24,
+                                                    )
+                                                    .header(),
+                                            )
+                                        }
+                                        setViewVisibility(
+                                            R.id.widget_footer,
+                                            if (
+                                                com.itimetable.lab.domain.WidgetRules.showFooter(
+                                                    size.width.toInt(),
+                                                    size.height.toInt(),
+                                                ) && cls != WeekWidget::class.java
+                                            )
+                                                android.view.View.VISIBLE
+                                            else android.view.View.GONE,
+                                        )
+                                    }
+                                }
+                            manager.updateAppWidget(id, RemoteViews(variants))
+                        } else manager.updateAppWidget(id, views)
                     } else manager.updateAppWidget(id, views)
                     if (collection) manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
                 }
             }
     }
 
-    fun render(data: Snapshot, mode: Int, dark: Boolean = false, hostWidth:Int=360, hostHeight:Int=500): Bitmap {
-        val data = data.copy(courses=data.courses + AgendaProjection.courses(data,Rules.week(data.table.startDate).coerceIn(1,data.table.maxWeek)))
-        val style = data.style
-        val width = 480
-        val height =
-            if (mode == 0) (480f*hostHeight/hostWidth).toInt().coerceIn(180,800)
-            else 460
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
-        val canvas = Canvas(bmp)
+    fun render(
+        data: Snapshot,
+        mode: Int,
+        dark: Boolean = false,
+        hostWidth: Int = 360,
+        hostHeight: Int = 500,
+    ): Bitmap {
+        if (mode == 0)
+            return WeekWidgetRenderer(
+                    data,
+                    Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek),
+                    dark,
+                    hostWidth - 24,
+                )
+                .preview()
+        val projected =
+            data.courses +
+                AgendaProjection.courses(
+                    data,
+                    Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek),
+                )
+        val today = LocalDate.now()
+        val week = Rules.week(data.table.startDate)
+        val sessions =
+            projected
+                .flatMap { c -> c.sessions.map { c to it.meeting } }
+                .filter { it.second.day == today.dayOfWeek.value && Rules.active(it.second, week) }
+                .sortedBy { it.second.startNode }
+        val bitmap = Bitmap.createBitmap(640, 580, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
         canvas.drawColor(
             if (dark) 0xff202430.toInt()
-            else runCatching { Color.parseColor(style.background) }.getOrDefault(0xfff5f5fc.toInt())
+            else runCatching { Color.parseColor(data.style.background) }.getOrDefault(Color.WHITE)
         )
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val text = if (dark) Color.WHITE else style.textColor
-        fun label(s: String, x: Float, y: Float, size: Float = 20f, tint: Int = text) {
-            paint.color = tint
+        fun label(value: String, x: Float, y: Float, size: Float, color: Int) {
+            paint.color = color
             paint.textSize = size
-            canvas.drawText(s, x, y, paint)
+            canvas.drawText(value, x, y, paint)
         }
-        if (mode == 0) {
-            val left = 40f
-            val top = 56f
-            val days =
-                (if (style.sundayFirst) listOf(7, 1, 2, 3, 4, 5, 6)
-                    else
-                        List(7) {
-                            (Rules.date(data.table.startDate).dayOfWeek.value - 1 + it) % 7 + 1
-                        })
-                    .filter { (it != 6 || style.showSat) && (it != 7 || style.showSun) }
-            val col = (width - left) / days.size
-            val rows = data.table.nodes
-            val rh = (height - top) / rows
-            val week = Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek)
-            days.forEachIndexed { i, d ->
-                label(Rules.dayNames[d - 1], left + col * i + col / 2 - 8, 30f)
-            }
-            for (n in 1..rows) label("$n", 10f, top + (n - .4f) * rh, 18f)
-            data.courses.forEach { c ->
-                c.sessions
-                    .filter {
-                        (Rules.active(it.meeting, week) || style.showOtherWeekCourse) &&
-                            it.meeting.startNode <= rows &&
-                            it.meeting.day in days
-                    }
-                    .forEach { s ->
-                        val m = s.meeting
-                        val x = left + days.indexOf(m.day) * col
-                        val y = top + (m.startNode - 1) * rh
-                        val bottom = minOf(height.toFloat(), y + rh * m.step - 3)
-                        val color =
-                            runCatching { Color.parseColor(c.course.color) }
-                                .getOrDefault(0xffa197d4.toInt())
-                        val opacity =
-                            if (Rules.active(m, week)) 1f else style.otherWeekCourseAlpha / 100f
-                        paint.color =
-                            (color and 0xffffff) or
-                                ((style.itemAlpha * 255 / 100 * opacity).toInt() shl 24)
-                        canvas.drawRoundRect(
-                            x + 2,
-                            y,
-                            col + x - 2,
-                            bottom,
-                            style.radius * width.toFloat()/hostWidth,
-                            style.radius * width.toFloat()/hostWidth,
-                            paint,
-                        )
-                        paint.color = style.strokeColor
-                        paint.alpha = (Color.alpha(style.strokeColor) * opacity).toInt()
-                        paint.style = Paint.Style.STROKE
-                        paint.strokeWidth = 2f
-                        canvas.drawRoundRect(
-                            x + 2,
-                            y,
-                            col + x - 2,
-                            bottom,
-                            style.radius * width.toFloat()/hostWidth,
-                            style.radius * width.toFloat()/hostWidth,
-                            paint,
-                        )
-                        paint.style = Paint.Style.FILL
-                        paint.alpha = 255
-                        val content =
-                            buildList {
-                                    if (!Rules.active(m, week)) add("[非本周]")
-                                    if (style.showTime)
-                                        add(
-                                            if (m.ownTime) m.startTime
-                                            else
-                                                data.times
-                                                    .getOrNull(m.startNode - 1)
-                                                    ?.first
-                                                    .orEmpty()
-                                        )
-                                    add(c.course.name)
-                                    if (style.showLocation && m.room.isNotBlank()) add("@${m.room}")
-                                    if (style.showTeacher && m.teacher.isNotBlank()) add(m.teacher)
-                                }
-                                .joinToString("\n")
-                        val textPaint =
-                            android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                                textSize = style.itemTextSize * width.toFloat()/hostWidth
-                                this.color = style.courseTextColor
-                                this.alpha = (255 * opacity).toInt()
-                            }
-                        val layout =
-                            android.text.StaticLayout.Builder.obtain(
-                                    content,
-                                    0,
-                                    content.length,
-                                    textPaint,
-                                    (col - 12).toInt().coerceAtLeast(1),
-                                )
-                                .setIncludePad(false)
-                                .build()
-                        canvas.save()
-                        canvas.clipRect(x + 2, y, x + col - 2, bottom)
-                        canvas.translate(x + 6, y + 6)
-                        layout.draw(canvas)
-                        canvas.restore()
-                    }
-            }
-        } else {
-            var y = 32f
-            var count = 0
-            for (offset in 0 until if (mode == 3) 1 else mode) {
-                val date = LocalDate.now().plusDays(offset.toLong())
-                val week = Rules.week(data.table.startDate, date)
-                label(if (offset == 0) "今天  $date" else "明天  $date", 20f, y, 23f)
-                y += 38
-                val sessions =
-                    data.courses
-                        .flatMap { c -> c.sessions.map { c to it.meeting } }
-                        .filter {
-                            it.second.day == date.dayOfWeek.value && Rules.active(it.second, week)
-                        }
-                        .sortedBy { it.second.startNode }
-                sessions.forEach { (c, m) ->
-                    if (y < height - 24) {
-                        label(
-                            c.course.name.take(16),
-                            24f,
-                            y,
-                            style.itemTextSize * 2f,
-                            if (dark) Color.WHITE else style.courseTextColor,
-                        )
-                        val time =
-                            if (m.ownTime) m.startTime
-                            else data.times.getOrNull(m.startNode - 1)?.first.orEmpty()
-                        label(
-                            listOf(
-                                    if (style.showTime) time else "",
-                                    if (style.showLocation) m.room.take(12) else "",
-                                    if (style.showTeacher) m.teacher.take(8) else "",
-                                )
-                                .filter { it.isNotBlank() }
-                                .joinToString("  "),
-                            360f,
-                            y,
-                            (style.itemTextSize - 1) * 2f,
-                        )
-                        y += 46
-                        count++
-                    }
-                }
-                if (sessions.isEmpty()) {
-                    label("没有课程哦", 24f, y, 22f)
-                    y += 40
-                }
-                y += 18
-            }
+        val ink = if (dark) Color.WHITE else 0xff252b3a.toInt()
+        label("今日课表", 24f, 40f, 28f, ink)
+        if (sessions.isEmpty()) label("今天暂无课程", 24f, 100f, 24f, ink)
+        sessions.take(4).forEachIndexed { index, (course, meeting) ->
+            val y = 64f + index * 124f
+            val color =
+                runCatching { Color.parseColor(course.course.color) }
+                    .getOrDefault(0xff6088dc.toInt())
+            paint.color =
+                androidx.core.graphics.ColorUtils.blendARGB(
+                    if (dark) 0xff252932.toInt() else Color.WHITE,
+                    color,
+                    if (dark) .25f else .18f,
+                )
+            canvas.drawRoundRect(110f, y, 620f, y + 110f, 24f, 24f, paint)
+            paint.color = color
+            canvas.drawRoundRect(128f, y + 18, 136f, y + 90, 4f, 4f, paint)
+            val start =
+                if (meeting.ownTime) meeting.startTime
+                else data.times.getOrNull(meeting.startNode - 1)?.first.orEmpty()
+            label(
+                if (data.style.showTime) start
+                else "${meeting.startNode}–${meeting.startNode+meeting.step-1}节",
+                12f,
+                y + 30f,
+                21f,
+                ink,
+            )
+            val title =
+                android.text.TextUtils.ellipsize(
+                        course.course.name,
+                        android.text.TextPaint(paint).apply {
+                            textSize = data.style.itemTextSize.coerceIn(13, 18) * 2f
+                        },
+                        440f,
+                        android.text.TextUtils.TruncateAt.END,
+                    )
+                    .toString()
+            label(title, 152f, y + 39f, data.style.itemTextSize.coerceIn(13, 18) * 2f, ink)
+            val details =
+                listOf(
+                        "第 ${meeting.startNode}–${meeting.startNode+meeting.step-1} 节",
+                        if (data.style.showLocation) meeting.room else "",
+                        if (data.style.showTeacher) meeting.teacher else "",
+                    )
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            label(
+                details.take(26),
+                152f,
+                y + 77f,
+                20f,
+                if (dark) 0xffbec6d4.toInt() else 0xff687286.toInt(),
+            )
         }
-        return bmp
+        return bitmap
     }
 }

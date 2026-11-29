@@ -1,45 +1,77 @@
 package com.itimetable.lab.ui
 
-import android.view.Gravity
 import android.widget.LinearLayout
 import com.itimetable.lab.BuildConfig
 import com.itimetable.lab.R
 
 internal fun MainActivity.showSettings() {
     val body = insetPage("设置")
-    body.section("当前课表")
-    body.insetEntry("课表数据", R.drawable.ic_twotone_event_note_24, data.table.name) {
+    body.section("课表")
+    body.insetEntry("当前课表", R.drawable.ic_twotone_event_note_24, data.table.name) {
         navigate("tableSettings")
     }
-    body.insetEntry("上课时间", R.drawable.ic_twotone_access_time_24) { navigate("times") }
-    body.insetEntry("已添课程", R.drawable.ic_twotone_class_24) { navigate("courses") }
-    body.section("外观与显示")
+    body.insetEntry("课表管理", R.drawable.ic_twotone_class_24) { navigate("tables") }
+    body.section("显示与提醒")
+    body.insetEntry("外观与显示", R.drawable.ic_outline_tune_24) {
+        navigate("appearanceHub")
+    }
+    body.insetEntry("桌面小组件", R.drawable.ic_twotone_class_24) { navigate("widget") }
+    body.insetEntry("提醒设置", R.drawable.ic_agenda_alarm) { navigate("remindersHub") }
+    body.section("数据与工具")
+    body.insetEntry("导入、备份与导出", R.drawable.ic_twotone_download_24) { navigate("dataHub") }
+    body.insetEntry("课程工具", R.drawable.ic_outline_tune_24) { navigate("advanced") }
+    body.section("应用")
+    body.insetEntry("通用设置", R.drawable.ic_outline_settings_24) {
+        navigate("generalSettings")
+    }
+    body.insetEntry("常见问题", R.drawable.ic_outline_help_outline_24) { navigate("help") }
+    body.insetEntry("关于 iTimeTable", R.drawable.ic_outline_info_24, BuildConfig.VERSION_NAME) {
+        navigate("about")
+    }
+}
+
+internal fun MainActivity.showAppearanceHub() {
+    val body = insetPage("外观与显示")
+    body.section("课表")
     body.insetEntry("课表外观", R.drawable.ic_outline_tune_24) { navigate("appearance") }
-    body.insetEntry("课程显示", R.drawable.ic_twotone_class_24) { navigate("scheduleDisplay") }
+    body.insetEntry("课程显示", R.drawable.ic_twotone_class_24) {
+        navigate("scheduleDisplay")
+    }
+    body.toggle("合并日程与课程", data.settings["mergeAgendaCourses"] == "true", "在课表与课程组件中显示日程；默认关闭") {
+        setOption("mergeAgendaCourses", it.toString())
+    }
+    body.section("应用界面")
     body.insetEntry("显示主题", R.drawable.ic_outline_settings_24, data.settings["theme"] ?: "跟随系统") {
         showThemePicker()
     }
     body.insetEntry("液态玻璃与动态效果", R.drawable.ic_twotone_edit_calendar_24) {
         navigate("glassSettings")
     }
-    body.toggle("合并日程与课程", data.settings["mergeAgendaCourses"] == "true", "在课表与课程组件中显示日程；默认关闭") { setOption("mergeAgendaCourses",it.toString()) }
-    body.section("提醒与工具")
-    body.insetEntry("提醒声音与震感", R.drawable.ic_agenda_alarm) { navigate("reminderFeedback") }
-    body.insetEntry("日程提醒与测试", R.drawable.ic_agenda_alarm) { showAgendaPermissions() }
+}
+
+internal fun MainActivity.showRemindersHub() {
+    val body = insetPage("提醒设置")
+    body.section("提醒对象")
     body.insetEntry("课程提醒", R.drawable.ic_twotone_access_time_24) { navigate("reminderSettings") }
-    body.insetEntry("桌面小组件", R.drawable.ic_twotone_class_24) { navigate("widget") }
-    body.insetEntry("课程工具", R.drawable.ic_outline_tune_24) { navigate("advanced") }
-    body.section("本地数据")
-    body.insetEntry("课表管理", R.drawable.ic_twotone_class_24) { navigate("tables") }
-    body.insetEntry("备份与导出", R.drawable.ic_outline_share1_24) { showExport() }
-    body.insetEntry("导入课表", R.drawable.ic_twotone_download_24) { openGlassTab("import") }
-    body.section("应用与帮助")
-    body.insetEntry("通用设置", R.drawable.ic_outline_settings_24) { navigate("generalSettings") }
-    body.insetEntry("常见问题", R.drawable.ic_outline_help_outline_24) { navigate("help") }
-    body.insetEntry("关于 iTimeTable", R.drawable.ic_outline_info_24, BuildConfig.VERSION_NAME) {
-        navigate("about")
+    body.insetEntry("日程提醒与权限", R.drawable.ic_agenda_alarm) {
+        showAgendaPermissions()
+    }
+    body.section("共用设置")
+    body.insetEntry("提醒声音与震感", R.drawable.ic_agenda_alarm) {
+        navigate("reminderFeedback")
     }
 }
+
+internal fun MainActivity.showDataHub() {
+    val body = insetPage("导入、备份与导出")
+    body.section("导入")
+    body.insetEntry("教务与文件导入", R.drawable.ic_twotone_download_24) {
+        openGlassTab("import")
+    }
+    body.section("备份与分享")
+    body.insetEntry("备份与导出", R.drawable.ic_outline_share1_24) { showExport() }
+}
+
 internal fun MainActivity.showScheduleDisplay() {
     val body = insetPage("课程显示")
     val s = data.style
@@ -59,10 +91,13 @@ internal fun MainActivity.showScheduleDisplay() {
     body.toggle("课表下方增加留白区域", data.settings["bottomSpace"] == "true", "可将底部课程滑动至屏幕中间") {
         setOption("bottomSpace", it.toString())
     }
-    body.toggle("显示自定义空课表图片", data.settings["showEmpty"] == "true", "未选择图片时只显示渐变背景") { setOption("showEmpty", it.toString()) }
+    body.toggle("显示自定义空课表图片", data.settings["showEmpty"] == "true", "未选择图片时只显示渐变背景") {
+        setOption("showEmpty", it.toString())
+    }
     body.setting("自定义空课表图片") {
         select("空视图图片", listOf("选择图片", "恢复默认")) { choice ->
-            if (choice == 0) chooseEmptyImage.launch(arrayOf("image/*")) else setOption("emptyImage", "")
+            if (choice == 0) chooseEmptyImage.launch(arrayOf("image/*"))
+            else setOption("emptyImage", "")
         }
     }
 }
@@ -90,7 +125,10 @@ internal fun MainActivity.showGlassSettings() {
         setOption("liquidGlass", it.toString())
     }
     if (android.os.Build.VERSION.SDK_INT >= 31)
-        body.toggle("根据壁纸应用动态配色", getSharedPreferences("appearance", 0).getBoolean("dynamicColors", false)) {
+        body.toggle(
+            "根据壁纸应用动态配色",
+            getSharedPreferences("appearance", 0).getBoolean("dynamicColors", false),
+        ) {
             getSharedPreferences("appearance", 0).edit().putBoolean("dynamicColors", it).apply()
             recreate()
         }
@@ -117,7 +155,12 @@ internal fun MainActivity.showGeneralSettings() {
     }
     body.section("版本与项目")
     body.setting("检查更新", value = "GitHub Releases") {
-        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable/releases/latest")))
+        startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable/releases/latest"),
+            )
+        )
     }
     body.setting("版本信息", value = BuildConfig.VERSION_NAME) {
         message("版本信息", "iTimeTable ${BuildConfig.VERSION_NAME}。通过本项目生成的安装包更新。")

@@ -165,7 +165,7 @@ internal fun MainActivity.showWidgetConfig() {
         }
     }
     body.setting("课表组件外观") {widgetStyleKind="week";navigate("widgetStyle")}
-    body.setting("时间轴组件文字") {widgetStyleKind="day";navigate("widgetStyle")}
+    body.setting("今日课表外观") {widgetStyleKind="courseDay";navigate("widgetStyle")}
 }
 
 internal fun MainActivity.showAbout() {

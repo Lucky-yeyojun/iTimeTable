@@ -11,10 +11,10 @@
 git status --short
 git log -1 --oneline
 git branch --show-current
-git push -u origin HEAD
+git push -u origin codex/import-widget-refresh
 ```
 
-记录最后一条提交的编号和当前分支名。若使用 GitHub Desktop，打开本项目仓库，
+本轮候选分支为 `codex/import-widget-refresh`。记录最后一条提交的编号和当前分支名。若使用 GitHub Desktop，打开本项目仓库，
 选择当前分支并执行 Publish branch / Push origin。网页登录不等于命令行已登录；
 Git 要求认证时使用 GitHub 官方登录流程。
 
@@ -24,9 +24,9 @@ Git 要求认证时使用 GitHub 官方登录流程。
 ## 2. 创建发布草稿
 
 1. 打开 https://github.com/Lucky-yeyojun/iTimeTable/releases ，选择 Draft a new release。
-2. Choose a tag 填写与 APK 一致的标签，例如 `v1.4.0-rc4`。
+2. Choose a tag 填写与 APK 一致的标签，例如 `v1.4.0-rc5`。
 3. Target 选择上一步已经推送且通过验收的分支，并确认提交编号。
-4. 标题填写 `iTimeTable 1.4.0-rc4`；正文填写改动、检查结果和未验证的设备范围。
+4. 标题填写 `iTimeTable 1.4.0-rc5`；正文填写改动、检查结果和未验证的设备范围。
 5. 上传本次交付的 APK、源码 ZIP、SHA256SUMS.txt；验证记录可一并上传。
 6. `rc` 版本勾选 This is a pre-release。正式稳定版才取消该项。
 7. 先保存草稿，核对附件版本和校验值，再点 Publish release。
