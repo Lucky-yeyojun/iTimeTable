@@ -1,47 +1,61 @@
 <p align="center"><img src="docs/icon.png" width="112" alt="iTimeTable"></p>
 <h1 align="center">iTimeTable</h1>
-<p align="center"><strong>A lighter interface. A clearer week.</strong></p>
-<p align="center">No ads · No app account · Local storage · Offline core</p>
-<p align="center"><a href="README.md">简体中文</a> · English</p>
+<p align="center"><strong>Your week, at a glance.</strong></p>
+<p align="center">No ads · No iTimeTable account · Local first · Offline core</p>
+<p align="center"><a href="https://github.com/Lucky-yeyojun/iTimeTable/releases/latest">Download for Android</a> · <a href="#screenshots">Screenshots</a> · <a href="docs/PRIVACY.md">Privacy</a> · <a href="README.md">简体中文</a></p>
 
-iTimeTable is an open-source Android timetable built with Kotlin, Jetpack Compose and Android Views. Manage courses, rooms, teachers, notes and teaching weeks without creating an iTimeTable account.
+iTimeTable brings your courses, daily plans and reminders together in a clean Android app. A glass-style navigation bar, readable course cards and flexible appearance settings help you keep your week organized.
 
-**[Download the Android APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)** · [Screenshots](docs/screenshots/) · [Build](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md)
+## Download
 
-<img src="docs/social-preview.png" alt="iTimeTable app previews">
+**[Get the latest APK from GitHub Releases](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)**
+
+- Android 6.0 or later.
+- Install the `.apk` to update while keeping your courses, events and settings.
+- Use `SHA256SUMS.txt` to verify the download. Source code is available from the same release page.
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/showcase/01-weekly-timetable.png" alt="Weekly timetable"></td>
+<td width="50%"><img src="docs/showcase/02-daily-courses.png" alt="Daily course details"></td>
+</tr>
+<tr>
+<td><img src="docs/showcase/03-import-options.png" alt="Multiple import options"></td>
+<td><img src="docs/showcase/04-share-and-export.png" alt="Share, export and back up"></td>
+</tr>
+<tr>
+<td><img src="docs/showcase/05-customization.png" alt="Appearance customization"></td>
+<td><img src="docs/showcase/06-light-and-dark.png" alt="Light and dark themes"></td>
+</tr>
+</table>
 
 ## Features
 
-- Weekly timetable with horizontal paging and date selection.
-- Tap an empty cell, resize the selection, and add a prefilled course.
-- Multiple sessions, odd/even/custom weeks, linked period wheels, and custom times.
-- Custom colors and backgrounds, light/dark themes, and accessible display options.
-- Recommended card defaults: height 63, radius 6, opacity 75%, text size 13. The upgrade keeps existing backgrounds and other options, and offers undo.
-- Solid white background is enabled by default; turning it off reveals a soft light blue-to-lavender gradient. The built-in empty-timetable calendar illustration is removed, and custom backgrounds remain available.
-- Import school webpages, CSV, HTML, spreadsheets and compatible backup files.
-- Local reminders, home-screen widgets, backup export and ICS calendar export.
-- Glass surfaces on Android 13+, with a translucent fallback on older versions.
+- **See your week clearly.** Browse weeks and dates, with odd, even and custom teaching weeks.
+- **Add courses quickly.** Select an empty cell, adjust its span and enter course details.
+- **Plan your day.** All-day, multi-day and recurring events, colored categories, completion history and undo.
+- **Match your school hours.** Set lesson lengths, short and long breaks, lunch and afternoon rest, with a daily preview.
+- **Import in several ways.** School webpages, Excel / CSV templates, HTML, backups and share codes. Switch the school browser between desktop and mobile layouts.
+- **Keep your timetable on the home screen.** Today and weekly widgets for courses and events; scroll and change weeks in the weekly timetable.
+- **Share and back up.** Export images, CSV, calendar files or local backups, and optionally share a chosen timetable online.
+- **Make it yours.** Customize colors, backgrounds, text and cards. Choose light, dark or the system theme.
 
-Android 6.0+ is supported. No iOS or desktop build is currently available. Agenda supports local events, repeats, colored tags, notes, independent alarms and notification countdowns. Version 1.6.3 adds compact completed-event sections, per-occurrence completion, retention settings, and daily time planning with lunch, afternoon rest and different short/long breaks. Weekly widget previews use the real timetable renderer; widget pinning and date refresh have been improved. The school browser can switch between desktop and mobile mode; the entire import flow follows 1.4.0-rc4, and orientation changes preserve the live browser page. See [agenda details](docs/AGENDA.txt).
+## Get started
+
+1. Import a timetable or create courses manually. Review the result before saving; school layouts can differ.
+2. Confirm the first teaching date and class times, then choose the reminders you need.
+3. Add an iTimeTable widget from your launcher to see your schedule without opening the app.
 
 ## Local first
 
-Courses are stored in Room / SQLite; preferences are stored in DataStore. Viewing and editing courses, local imports, widgets and reminders work offline. No advertising or analytics SDK is bundled.
+Courses, events and preferences stay on your device by default. No advertising or analytics SDK is included, and no iTimeTable account is required.
 
-School webpages and the optional legacy online sharing protocol require a network connection when explicitly used. Online sharing uploads the chosen timetable after confirmation. Android system backups depend on device settings. See [Privacy](docs/PRIVACY.md).
+Viewing, editing, ordinary local imports, reminders and widgets work offline. School webpages and optional online sharing need a connection. Online sharing sends the chosen timetable after confirmation. System backup, notifications and background reminders depend on device settings. See [privacy and data boundaries](docs/PRIVACY.md).
 
-## Build
+## Community and license
 
-Use JDK 17, Android SDK Platform 35 and Build Tools 36.0.0:
+[Report an issue](https://github.com/Lucky-yeyojun/iTimeTable/issues) · [Build from source](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
-
-No signing private key is included. See [Building](docs/BUILDING.md).
-
-## License
-
-Project-authored code and assets are licensed under [Apache-2.0](LICENSE). Dependencies retain their own licenses; see [Third-party notices](docs/THIRD_PARTY.md).
-
-Apple Tri-Tone reminder audio is excluded from Apache-2.0. See [audio provenance](docs/APPLE_AUDIO.txt).
+Project code is licensed under [Apache-2.0](LICENSE). Third-party assets keep their own licenses; see [NOTICE](NOTICE) and [third-party notices](docs/THIRD_PARTY.md). Apple reminder audio is excluded from the source license; see [audio information](docs/APPLE_AUDIO.txt).

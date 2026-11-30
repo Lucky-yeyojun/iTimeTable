@@ -21,7 +21,9 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
       - name: Check and build
-        run: bash gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+        run: |
+          python3 scripts/check-publication.py
+          bash gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: iTimeTable-debug

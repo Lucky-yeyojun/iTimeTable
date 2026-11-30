@@ -95,3 +95,16 @@ Release 测试包使用 -PtestBuildType=release，先由 scripts/prepare-device-
 此前迁移计划已经取消。继续当前电脑、当前工作区与现有 MuMu，不创建或迁移虚拟机。
 JDK 17、Android SDK Platform 35、Build Tools 36.0.0 与 Gradle 8.9 已在现有环境使用。仓库 Wrapper 保留；本机工具、缓存与签名材料位于 Git 目录外，不纳入源文件包。
 使用仓库根目录作为命令工作目录。普通检查为 ./gradlew.bat testDebugUnitTest lintDebug assembleRelease；设备测试与发布签名步骤见 docs/RELEASING.md。
+
+10. 发布资料审核 2026-11-30
+
+公开发布标题与说明已统一英文，以用户可见的新功能、改进和修复为主。
+八个发布页均只保留 APK 和对应 SHA-256 文件；原有多余附件与元数据已在本机备份。
+APK 字节和已公开标签未改变。内部验证、源码打包和操作说明继续作为本机追溯资料，
+不得把本机完整交付目录直接全部上传。新规则见 docs/RELEASING.md。
+介绍页使用用户提供的六张宣传图，文件名统一英文；中英文页面保持一致。
+新增 scripts/check-publication.py，并纳入 CI，检查当前文件和提交说明。
+全历史审核发现八个早期提交及三个早期标签仍有旧命名；公开历史没有强制改写，
+这部分需要单独确认影响范围，不能把当前文件通过说成全部历史已经通过。
+本轮未修改应用逻辑、版本、签名或已安装数据，不重新打包或替换历史 APK。
+开发中间文件仅盘点，未删除、移动或清缓存；报告保存在外层 artifacts/publication-audit/。
