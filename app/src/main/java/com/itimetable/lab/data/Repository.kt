@@ -26,6 +26,8 @@ data class Snapshot(
     val agendaEvents: List<AgendaEvent> = emptyList(),
     val agendaTags: List<AgendaTag> = emptyList(),
     val agendaCompletions: List<AgendaCompletionRecord> = emptyList(),
+    val importBatches: List<ImportBatch> = emptyList(),
+    val importNotes: List<ImportNote> = emptyList(),
 ) {
     private val completionIndex by lazy {
         agendaCompletions.associateBy { it.eventId to it.occurrenceDate }
@@ -42,6 +44,14 @@ class Repository(
     val db =
         Room.databaseBuilder(context, LabDatabase::class.java, databaseName)
             .addMigrations(
+                object : androidx.room.migration.Migration(5, 6) {
+                    override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        database.execSQL("CREATE TABLE IF NOT EXISTS import_batches (id TEXT NOT NULL PRIMARY KEY, tableId INTEGER NOT NULL, previousTableId INTEGER NOT NULL, mondayConfirmed INTEGER NOT NULL, fingerprint TEXT NOT NULL, createdAt INTEGER NOT NULL, sourceJson TEXT NOT NULL DEFAULT '', FOREIGN KEY(tableId) REFERENCES tables(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                        database.execSQL("CREATE INDEX IF NOT EXISTS index_import_batches_tableId ON import_batches(tableId)")
+                        database.execSQL("CREATE TABLE IF NOT EXISTS import_notes (courseId INTEGER NOT NULL PRIMARY KEY, batchId TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(courseId) REFERENCES courses(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(batchId) REFERENCES import_batches(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                        database.execSQL("CREATE INDEX IF NOT EXISTS index_import_notes_batchId ON import_notes(batchId)")
+                    }
+                },
                 object : androidx.room.migration.Migration(1, 2) {
                     override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
                         database.execSQL(
@@ -204,6 +214,8 @@ class Repository(
             dao.agendaEvents(),
             dao.agendaTags(),
             dao.agendaCompletions(),
+            dao.importBatches(table.id),
+            dao.importNotes(table.id),
         )
     }
 
@@ -400,6 +412,7 @@ class Repository(
             dao.insert(
                 draft.meetings.map { CourseMeeting(courseId = savedId, meeting = it.copy()) }
             )
+            if (id != 0L) dao.deleteImportNote(id)
         }
     }
 
@@ -489,10 +502,13 @@ class Repository(
         val courses = dao.courses(source.id)
         return db.withTransaction {
             val id = dao.insert(source.copy(id = 0, name = source.name + "（副本）"))
+            val copied = mutableMapOf<Long, Long>()
             courses.forEach { c ->
                 val cid = dao.insert(c.course.copy(id = 0, tableId = id))
+                copied[c.course.id] = cid
                 dao.insert(c.sessions.map { it.copy(id = 0, courseId = cid) })
             }
+            copySmartNotes(source.id, id, copied)
             id
         }
     }

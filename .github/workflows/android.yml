@@ -7,7 +7,12 @@ permissions:
   contents: read
 jobs:
   build:
+    name: build (${{ matrix.scrollProfile }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scrollProfile: [current, classic]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,8 +28,8 @@ jobs:
       - name: Check and build
         run: |
           python3 scripts/check-publication.py
-          bash gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+          bash gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon -PscrollProfile=${{ matrix.scrollProfile }}
       - uses: actions/upload-artifact@v4
         with:
-          name: iTimeTable-debug
+          name: iTimeTable-debug-${{ matrix.scrollProfile }}
           path: app/build/outputs/apk/debug/*.apk

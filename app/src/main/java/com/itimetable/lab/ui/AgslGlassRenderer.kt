@@ -18,9 +18,9 @@ internal class AgslGlassRenderer : GlassRenderer {
         var blur: RenderEffect? = null
     }
 
+    private val frostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val layers = WeakHashMap<GlassPanel, Layer>()
     private val lenses = WeakHashMap<GlassPanel, Layer>()
-    
 
     override fun record(content: View, drawContent: (Canvas) -> Unit) {
         scene.setPosition(0, 0, content.width, content.height)
@@ -48,10 +48,35 @@ internal class AgslGlassRenderer : GlassRenderer {
         layer.node.setPosition(0, 0, w, h)
         val recording = layer.node.beginRecording()
         try {
+            // Fill uncovered areas before sampling a smaller floating editor window.
+            if (panel.frosted)
+                recording.drawColor(if (panel.isDark) 0xff1c1e28.toInt() else 0xfffafbfd.toInt())
             recording.translate(-x, -y)
             recording.drawRenderNode(scene)
         } finally {
             layer.node.endRecording()
+        }
+        if (panel.frosted) {
+            val radius = d * 16f
+            if (layer.blurRadius != radius) {
+                layer.blurRadius = radius
+                layer.blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+            }
+            layer.node.setRenderEffect(layer.blur)
+            canvas.drawRenderNode(layer.node)
+            frostPaint.color =
+                if (panel.isDark) Color.argb(if (reducedTransparency) 250 else 225, 28, 30, 40)
+                else Color.argb(if (reducedTransparency) 250 else 215, 250, 251, 253)
+            canvas.drawRoundRect(
+                0f,
+                0f,
+                w.toFloat(),
+                h.toFloat(),
+                panel.radius,
+                panel.radius,
+                frostPaint,
+            )
+            return true
         }
         layer.shader.apply {
             setFloatUniform("size", w.toFloat(), h.toFloat())
@@ -91,7 +116,14 @@ internal class AgslGlassRenderer : GlassRenderer {
         scene.discardDisplayList()
     }
 
-    override fun drawLens(canvas: Canvas, panel: GlassPanel, bounds: RectF, x: Float, y: Float, velocity: Float): Boolean {
+    override fun drawLens(
+        canvas: Canvas,
+        panel: GlassPanel,
+        bounds: RectF,
+        x: Float,
+        y: Float,
+        velocity: Float,
+    ): Boolean {
         if (!scene.hasDisplayList()) return false
         val layer = lenses.getOrPut(panel) { Layer() }
         val w = kotlin.math.ceil(bounds.width()).toInt()
@@ -115,7 +147,11 @@ internal class AgslGlassRenderer : GlassRenderer {
         }
         layer.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(layer.shader, "backdrop"))
         val save = canvas.save()
-        canvas.clipPath(Path().apply { addRoundRect(bounds, bounds.height() / 2, bounds.height() / 2, Path.Direction.CW) })
+        canvas.clipPath(
+            Path().apply {
+                addRoundRect(bounds, bounds.height() / 2, bounds.height() / 2, Path.Direction.CW)
+            }
+        )
         canvas.translate(bounds.left, bounds.top)
         canvas.drawRenderNode(layer.node)
         canvas.restoreToCount(save)

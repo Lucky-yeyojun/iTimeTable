@@ -7,4 +7,26 @@
         <item name="android:windowBackground">#FDFBFF</item>
     </style>
     <style name="Theme.itimetable" parent="Theme.itimetable.Base"/>
+    <style name="Theme.itimetable.QuickAgenda" parent="Theme.Material3.DayNight.Dialog">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="colorPrimary">#FF2D65</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:backgroundDimAmount">0.18</item>
+    </style>
+    <style name="ThemeOverlay.itimetable.GlassDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">#FF2D65</item>
+        <item name="colorSecondary">#FF2D65</item>
+        <item name="android:checkedTextViewStyle">@style/Widget.itimetable.DialogChoice</item>
+        <item name="checkedTextViewStyle">@style/Widget.itimetable.DialogChoice</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+    <style name="Widget.itimetable.DialogChoice" parent="@android:style/Widget.Material.CheckedTextView">
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
 </resources>

@@ -8,7 +8,7 @@ The launcher artwork was created for iTimeTable with an image-generation tool.
 AndroidX, Material Components, Kotlin, Gradle and Android build tooling retain
 upstream copyright and Apache-2.0 license notices. Gson: Apache-2.0.
 Jsoup: MIT. JExcelAPI 2.6.12: LGPL-2.1. JUnit: EPL-1.0.
-The adapted Lucide calendar-days vector retains its ISC license; see docs/LUCIDE_LICENSE.txt.
+The adapted Lucide calendar-days, sparkles and scan-text vectors retain their ISC license; see docs/LUCIDE_LICENSE.txt.
 See docs/THIRD_PARTY.md for upstream source and license information.
 
 The repository includes application source, synthetic test fixtures and public documentation. Maintainer signing keys and local build tools are excluded.

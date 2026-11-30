@@ -35,7 +35,7 @@ class CandidateDeviceTest {
  private var table=0L
  private val events=mutableListOf<Long>()
  private var idle=0L
- private val keys=listOf("currentTable","theme","liquidGlass","reminderSound","reminderStrength",AgendaCompletionRules.MODE_KEY)
+ private val keys=listOf("currentTable","theme","liquidGlass","reminderSound","reminderStrength",AgendaDayLayout.SHOW_COMPLETED,AgendaCompletionRules.MODE_KEY)
  private val evidence get()=File(context.getExternalFilesDir(null),"candidate-device").apply {mkdirs()}
  @Before fun setup()=runBlocking {
   idle=Configurator.getInstance().waitForIdleTimeout;Configurator.getInstance().waitForIdleTimeout=100
@@ -103,7 +103,7 @@ class CandidateDeviceTest {
   }
  }
  @Test fun nativeAgendaRowRendersChecksAndDisappears(){
-  runBlocking { repo.setting(AgendaCompletionRules.MODE_KEY, AgendaCompletionRules.AUTO) }
+  runBlocking { repo.setting(AgendaCompletionRules.MODE_KEY, AgendaCompletionRules.AUTO); repo.setting(AgendaDayLayout.SHOW_COMPLETED, "true") }
   val id=event("组件完成验收")
   host(AgendaDayWidget::class.java){_,s->
    assertNotNull(device.wait(Until.findObject(By.text("组件完成验收")),15000));shot("02-widget-before")
@@ -126,7 +126,7 @@ class CandidateDeviceTest {
      hostView.updateAppWidgetSize(Bundle(),width,height,width,height)
     }
     SystemClock.sleep(700)
-    assertNotNull(device.wait(Until.findObject(By.desc("添加")),5000))
+    assertNotNull(device.wait(Until.findObject(By.desc("在桌面添加日程")),5000))
     scenario.onActivity {a->
      val nodes=all(a.window.decorView)
      assertTrue(all(nodes.first {it.id==R.id.widget_root}).none {it.javaClass.name.startsWith("androidx.appcompat.widget")})
@@ -134,20 +134,25 @@ class CandidateDeviceTest {
      val plusImage=nodes.first {it.id==R.id.widget_add_icon} as ImageView
      assertEquals(plus.width/2f,plusImage.x+plusImage.width/2f,1f)
      assertEquals(plus.height/2f,plusImage.y+plusImage.height/2f,1f)
-     val footer=nodes.first {it.id==R.id.widget_footer}
-     assertEquals(if(width>=280)View.VISIBLE else View.GONE,footer.visibility)
+     assertTrue(nodes.none {it.id==R.id.widget_footer})
+     assertTrue(nodes.first {it.id==R.id.widget_day_today}.isShown)
     }
     shot("widget-size-${width}x$height")
    }
   }
  }
- @Test fun widgetPlusOpensAgendaOnWarmAndColdLaunch(){
+ @Test fun widgetPlusUsesQuickEditorAndLegacyScheduleIntentStillWorks(){
   host(AgendaDayWidget::class.java){_,scenario->
    lateinit var launchIntent:Intent
    scenario.onActivity {launchIntent=Intent(it.intent)}
-   assertNotNull(device.wait(Until.findObject(By.desc("添加")),8000));device.findObject(By.desc("添加")).click()
+   assertNotNull(device.wait(Until.findObject(By.desc("在桌面添加日程")),8000));device.findObject(By.desc("在桌面添加日程")).click()
    assertNotNull(device.wait(Until.findObject(By.text("添加日程")),7000))
-   scenario.onActivity {assertEquals("agendaEditor",it.screen)};shot("05-widget-add-agenda")
+   instrument.runOnMainSync {
+    val quick=androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<QuickAgendaActivity>().single()
+    assertTrue(all(quick.window.decorView).filterIsInstance<EditText>().any {it.contentDescription=="日程名称"})
+    quick.finishAndRemoveTask()
+   }
+   scenario.onActivity {assertNotEquals("agendaEditor",it.screen)};shot("05-widget-add-agenda")
    // ActivityScenario matches lifecycle callbacks against the original Intent.
    // Restore its tracking identity after asserting the actual widget navigation.
    scenario.onActivity {it.agendaSheet?.dismiss();it.intent=launchIntent}
@@ -204,7 +209,7 @@ class CandidateDeviceTest {
  @Test fun dirtyDraftSurvivesRecreationAndCloseCanBeCancelled(){
   ActivityScenario.launch(MainActivity::class.java).use {s->
    home(s);s.onActivity {it.newAgenda()};assertNotNull(device.wait(Until.findObject(By.text("添加日程")),7000))
-   device.findObject(By.clazz(EditText::class.java)).text="未保存的临时日程";device.pressBack();s.recreate()
+   device.wait(Until.findObject(By.desc("日程名称")),7000)!!.text="未保存的临时日程";device.pressBack();s.recreate()
    assertNotNull(device.wait(Until.findObject(By.text("未保存的临时日程")),10000))
    device.findObject(By.desc("关闭添加日程")).click();assertNotNull(device.wait(Until.findObject(By.text("放弃本次编辑？")),3000));device.findObject(By.text("继续编辑")).click()
    assertNotNull(device.wait(Until.findObject(By.text("未保存的临时日程")),3000));shot("07-preserved-draft")

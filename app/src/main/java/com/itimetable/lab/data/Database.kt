@@ -84,6 +84,14 @@ data class FullCourse(
 
 @Dao
 interface ScheduleDao {
+    @Query("SELECT * FROM import_batches WHERE tableId=:tableId") suspend fun importBatches(tableId: Long): List<ImportBatch>
+    @Query("SELECT * FROM import_batches WHERE id=:id") suspend fun importBatch(id: String): ImportBatch?
+    @Query("SELECT n.* FROM import_notes n JOIN courses c ON n.courseId=c.id WHERE c.tableId=:tableId")
+    suspend fun importNotes(tableId: Long): List<ImportNote>
+    @Query("SELECT * FROM import_notes WHERE courseId=:id") suspend fun importNote(id: Long): ImportNote?
+    @Upsert suspend fun putImportBatch(batch: ImportBatch)
+    @Upsert suspend fun putImportNote(note: ImportNote)
+    @Query("DELETE FROM import_notes WHERE courseId=:id") suspend fun deleteImportNote(id: Long)
     @Query("SELECT * FROM agenda_completions")
     suspend fun agendaCompletions(): List<AgendaCompletionRecord>
 
@@ -164,8 +172,10 @@ interface ScheduleDao {
             AgendaTag::class,
             AgendaEvent::class,
             AgendaCompletionRecord::class,
+            ImportBatch::class,
+            ImportNote::class,
         ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class LabDatabase : RoomDatabase() {

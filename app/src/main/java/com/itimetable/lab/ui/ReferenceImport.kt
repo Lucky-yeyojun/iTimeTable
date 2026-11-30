@@ -7,7 +7,26 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.itimetable.lab.R
 
 internal fun MainActivity.showImportMenu(anchor: View) {
+    if (glassEnabled()) {
+        showGlassMenu(anchor, listOf("智能导入", "从教务导入", "从文件导入", "从分享口令")) { selected ->
+            when (selected) {
+                0 -> startSmartImport()
+                1 -> navigate("schools")
+                2 ->
+                    showGlassMenu(anchor, listOf("从 CSV", "从 HTML", "从备份")) { index ->
+                        importMode = listOf("csv", "html", "backup")[index]
+                        navigate("fileImport")
+                    }
+                3 -> editTextDialog("分享口令", "", true) { importShareCode(it) }
+            }
+        }
+        return
+    }
     val popup = PopupMenu(this, anchor)
+    popup.menu.add("智能导入").setIcon(R.drawable.ic_lucide_scan_text).setOnMenuItemClickListener {
+        startSmartImport()
+        true
+    }
     popup.menu.add("从教务导入").setIcon(R.drawable.ic_twotone_school_24).setOnMenuItemClickListener {
         navigate("schools")
         true

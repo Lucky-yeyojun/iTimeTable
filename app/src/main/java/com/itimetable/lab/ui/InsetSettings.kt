@@ -6,7 +6,6 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import com.itimetable.lab.R
 
 internal fun Context.insetRowBackground(top: Boolean, bottom: Boolean): Drawable =
     object : Drawable() {
@@ -52,16 +51,35 @@ internal fun MainActivity.insetPage(
     action: String? = null,
     onAction: (() -> Unit)? = null,
     subtitle: String? = null,
+    chrome: PageChromeOptions = PageChromeOptions(largeTitle = screen == "settings"),
 ): LinearLayout {
+    if (com.itimetable.lab.BuildConfig.CLASSIC_SCROLL)
+        return classicInsetPage(title, action, onAction, subtitle)
     root.setBackgroundColor(pageColor())
+    val largeTitle = chrome.largeTitle
+    val navHeight = dp(chrome.navigationHeightDp + if (subtitle == null) 0 else 8)
+    glassScene.chrome.addView(
+        View(this).apply {
+            setBackgroundColor(chrome.navigationColor ?: pageColor())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },
+        FrameLayout.LayoutParams(-1, navHeight, Gravity.TOP),
+    )
     val header = FrameLayout(this)
-    header.addView(
+    val compactTitle =
         text(tr(title), 18f, 0xff202128.toInt(), true).apply {
+            tag = "page_compact_title"
             gravity = Gravity.CENTER
             setPadding(dp(if (action == null) 56 else 72), 0, dp(if (action == null) 56 else 72), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        },
+            alpha = if (largeTitle) 0f else 1f
+            importantForAccessibility =
+                if (largeTitle) View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+    header.addView(
+        compactTitle,
         FrameLayout.LayoutParams(-1, if (subtitle == null) -1 else dp(30), Gravity.TOP),
     )
     if (subtitle != null)
@@ -72,22 +90,7 @@ internal fun MainActivity.insetPage(
             },
             FrameLayout.LayoutParams(-1, dp(22), Gravity.TOP).apply { topMargin = dp(31) },
         )
-    val back =
-        if (glassEnabled())
-            GlassPanel(this, glassScene, 24).apply {
-                addView(
-                    icon(R.drawable.ic_arrow_back_black_24, "返回") { back() }
-                        .apply { background = null },
-                    FrameLayout.LayoutParams(-1, -1),
-                )
-            }
-        else
-            FrameLayout(this).apply {
-                addView(
-                    icon(R.drawable.ic_arrow_back_black_24, "返回") { back() },
-                    FrameLayout.LayoutParams(-1, -1),
-                )
-            }
+    val back = pageBackControl()
     header.addView(
         back,
         FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL),
@@ -114,17 +117,54 @@ internal fun MainActivity.insetPage(
     val scroll =
         InsetScrollView(this).apply {
             tag = "page_scroll"
+            contentClipTop = navHeight
             isFillViewport = true
-            isVerticalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = true
             setPadding(
                 0,
-                dp(if (subtitle == null) 80 else 88),
+                dp(chrome.contentTopDp + if (subtitle == null) 0 else 8),
                 0,
-                dp(if (glassTabs.any { it.destination == screen }) 94 else 24),
+                dp(
+                    chrome.contentBottomDp
+                        ?: if (glassTabs.any { it.destination == screen }) 94 else 24
+                ),
             )
             clipToPadding = false
         }
-    val body = column().apply { setPadding(dp(16), 0, dp(16), dp(24)) }
+    val body =
+        column().apply {
+            setPadding(dp(chrome.horizontalPaddingDp), 0, dp(chrome.horizontalPaddingDp), dp(24))
+        }
+    var expandedTitle: TextView? = null
+    if (largeTitle) {
+        expandedTitle =
+            text(tr(title), chrome.titleSizeSp, 0xff202128.toInt(), true).apply {
+                tag = "page_large_title"
+                setPadding(dp(4), dp(10), 0, dp(16))
+                minimumHeight = dp(76)
+            }
+        body.addView(expandedTitle, LinearLayout.LayoutParams(-1, -2))
+    }
+    scroll.onOffsetChanged = { offset ->
+        if (largeTitle) {
+            val state =
+                com.itimetable.lab.domain.PageCollapseRules.at(
+                    offset,
+                    maxOf(dp(chrome.collapseDistanceDp), (expandedTitle?.height ?: 0) - dp(12)),
+                )
+            compactTitle.alpha = state.compactAlpha
+            expandedTitle?.alpha = state.largeAlpha
+            expandedTitle?.importantForAccessibility =
+                if (state.largeAlpha < .1f) View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            compactTitle.importantForAccessibility =
+                if (state.compactAlpha < .1f) View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+    }
+    expandedTitle?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        scroll.onOffsetChanged?.invoke(scroll.scrollY)
+    }
     scroll.addView(body)
     root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     return body

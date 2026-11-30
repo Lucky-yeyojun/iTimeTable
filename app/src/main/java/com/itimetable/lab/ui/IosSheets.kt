@@ -14,9 +14,12 @@ internal fun View.selectionTick(frequent: Boolean = false) {
     )
 }
 
-internal fun MainActivity.iosSheet(title: String, wheelContent: Boolean = false): Pair<BottomSheetDialog, LinearLayout> {
+internal fun MainActivity.iosSheet(
+    title: String,
+    wheelContent: Boolean = false,
+): Pair<BottomSheetDialog, LinearLayout> {
     val sheet = GuardedBottomSheetDialog(this)
-    val body = column().apply { setPadding(dp(18), dp(10), dp(18), dp(22)) }
+    val body = column().apply { setPadding(dp(16), dp(8), dp(16), dp(16)) }
     body.addView(
         View(this).apply { background = rounded(0xffc7c8ce.toInt(), dp(2).toFloat()) },
         LinearLayout.LayoutParams(dp(32), dp(4)).apply {
@@ -26,12 +29,12 @@ internal fun MainActivity.iosSheet(title: String, wheelContent: Boolean = false)
     )
     val header = FrameLayout(this)
     header.addView(
-        text(title, 18f, 0xff202128.toInt(), true).apply { gravity = Gravity.CENTER },
+        text(title, 17f, 0xff202128.toInt(), true).apply { gravity = Gravity.CENTER },
         FrameLayout.LayoutParams(-1, -1),
     )
     header.addView(
-        sheetCloseControl("关闭$title") {sheet.requestUserDismiss()},
-        FrameLayout.LayoutParams(dp(44),dp(44),Gravity.END or Gravity.CENTER_VERTICAL),
+        sheetCloseControl("关闭$title") { sheet.requestUserDismiss() },
+        FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END or Gravity.CENTER_VERTICAL),
     )
     body.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
     applyGlassSheet(sheet, body, if (title == "显示主题") 24 else 32)
@@ -50,8 +53,11 @@ internal fun LinearLayout.sheetSave(owner: MainActivity, action: () -> Unit) {
         owner.text("保存", 16f, android.graphics.Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             background = rounded(IOS_ACCENT, owner.dp(24).toFloat())
-            setOnClickListener { action() }
+            setOnClickListener {
+                actionTick()
+                action()
+            }
         },
-        LinearLayout.LayoutParams(-1, owner.dp(48)).apply { topMargin = owner.dp(18) },
+        LinearLayout.LayoutParams(-1, owner.dp(48)).apply { topMargin = owner.dp(12) },
     )
 }

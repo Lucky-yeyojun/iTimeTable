@@ -6,11 +6,24 @@ import com.itimetable.lab.R
 
 internal fun MainActivity.showSettings() {
     val body = insetPage("设置")
+    val content = column().apply { tag = "settings_content" }
+    body.addView(content, LinearLayout.LayoutParams(-1, -2))
+    body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, dp(90))
+    populateSettings(content)
+    if (settingsQuery.isNotBlank()) updateSettingsSearchResults()
+}
+
+internal fun MainActivity.populateSettings(body: LinearLayout) {
     body.section("课表")
     body.insetEntry("当前课表", R.drawable.ic_twotone_event_note_24, data.table.name) {
         navigate("tableSettings")
     }
     body.insetEntry("课表管理", R.drawable.ic_twotone_class_24) { navigate("tables") }
+    body.section("智能体验")
+    body.insetEntry("课表助手", R.drawable.ic_lucide_sparkles, "问安排、找空闲、记日程") { navigate("assistant") }
+    body.insetEntry("智能服务", R.drawable.ic_lucide_scan_text, "DeepSeek 与隐私") {
+        navigate("aiSettings")
+    }
     addAgendaManagement(body)
     body.section("显示与提醒")
     body.insetEntry("外观与显示", R.drawable.ic_outline_tune_24) { navigate("appearanceHub") }
@@ -85,7 +98,13 @@ internal fun MainActivity.showScheduleDisplay() {
     }
     body.setting("自定义空课表图片") {
         select("空视图图片", listOf("选择图片", "恢复默认")) { choice ->
-            if (choice == 0) chooseEmptyImage.launch(arrayOf("image/*"))
+            if (choice == 0)
+                chooseEmptyImage.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+                            .ImageOnly
+                    )
+                )
             else setOption("emptyImage", "")
         }
     }

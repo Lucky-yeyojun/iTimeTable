@@ -7,6 +7,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.itimetable.lab.LabApplication
 import com.itimetable.lab.R
+import com.itimetable.lab.domain.AgendaDayLayout
 import com.itimetable.lab.domain.Rules
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -44,14 +45,16 @@ class CourseWidgetService : RemoteViewsService() {
     ) : RemoteViewsFactory {
         private var rows = emptyList<Row>()
         private var weekly: WeekWidgetRenderer? = null
+        private var agendaWeekly: AgendaWeekRenderer? = null
         private var agendaRows = false
+        private var compactDay = false
         private var tableId = 0L
         private var dark = false
         private var look = com.itimetable.lab.domain.Style()
 
-        override fun onCreate() {
-            onDataSetChanged()
-        }
+        // RemoteViewsService calls this while binding on the main thread. Database
+        // initialization belongs in onDataSetChanged, invoked on the factory Binder thread.
+        override fun onCreate() = Unit
 
         override fun onDataSetChanged() {
             rows =
@@ -67,6 +70,7 @@ class CourseWidgetService : RemoteViewsService() {
                     tableId = table.id
                     val courses = repo.dao.courses(table.id)
                     val times = repo.times(snapshot.timeTables.find { it.id == table.timeTableId })
+                    val batches = repo.dao.importBatches(table.id)
                     val provider =
                         AppWidgetManager.getInstance(this@CourseWidgetService)
                             .getAppWidgetInfo(widgetId)
@@ -78,6 +82,94 @@ class CourseWidgetService : RemoteViewsService() {
                                 AgendaWeekWidget::class.java.name,
                             )
                     agendaRows = agenda
+                    compactDay =
+                        agenda &&
+                            WeekWidgetAppearance.width(
+                                this@CourseWidgetService,
+                                AppWidgetManager.getInstance(this@CourseWidgetService)
+                                    .getAppWidgetOptions(widgetId),
+                            ) < 260
+                    if (provider?.className == AgendaDayWidget::class.java.name) {
+                        weekly = null
+                        agendaWeekly = null
+                        val plan = AgendaDayLayout.plan(snapshot, baseDate)
+                        val dayRows = mutableListOf<Row>()
+                        fun add(item: com.itimetable.lab.domain.AgendaDayItem) {
+                            val d = item.event.details
+                            val start = item.occurrence.start
+                            val end = item.occurrence.end
+                            val tag = snapshot.agendaTags.firstOrNull { it.id == d.tagId }
+                            dayRows +=
+                                Row(
+                                    d.title,
+                                    listOf(
+                                            if (d.allDay) "全天"
+                                            else "${start.toLocalTime()} – ${end.toLocalTime()}",
+                                            d.location,
+                                        )
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    if (item.completed) 0xffaeb2bb.toInt()
+                                    else
+                                        runCatching { Color.parseColor(tag?.color ?: "#527CE6") }
+                                            .getOrDefault(0xff527ce6.toInt()),
+                                    eventId = item.event.id,
+                                    done = item.completed,
+                                    occurrenceDate = start.toLocalDate().toString(),
+                                    occurrenceStart = start.toInstant().toEpochMilli(),
+                                    start = if (d.allDay) "全天" else start.toLocalTime().toString(),
+                                )
+                        }
+                        plan.pending.forEach(::add)
+                        if (
+                            AgendaDayLayout.showCompleted(snapshot.settings) &&
+                                plan.completed.isNotEmpty()
+                        ) {
+                            val collapsed =
+                                snapshot.settings["widget.$widgetId.completedCollapsed"] == "true"
+                            dayRows +=
+                                Row(
+                                    "已完成 (${plan.completed.size}) ${if(collapsed) "›" else "⌄"}",
+                                    "",
+                                    Color.TRANSPARENT,
+                                    heading = true,
+                                )
+                            if (!collapsed) plan.completed.forEach(::add)
+                        }
+                        return@runBlocking dayRows
+                    }
+                    agendaWeekly =
+                        if (provider?.className?.substringAfterLast('.') == "AgendaWeekWidget") {
+                            val options =
+                                AppWidgetManager.getInstance(this@CourseWidgetService)
+                                    .getAppWidgetOptions(widgetId)
+                            val offset =
+                                (snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
+                                        ?: 0)
+                                    .coerceIn(-520, 520)
+                            AgendaWeekRenderer(
+                                snapshot,
+                                Rules.monday(baseDate).plusWeeks(offset.toLong()),
+                                dark,
+                                exactWidth.takeIf { it > 0 }
+                                    ?: (WeekWidgetAppearance.width(
+                                        this@CourseWidgetService,
+                                        options,
+                                    ) - 16),
+                                exactHeight.takeIf { it > 0 }
+                                    ?: WeekWidgetAppearance.bodyHeight(
+                                        WeekWidgetAppearance.height(
+                                            this@CourseWidgetService,
+                                            options,
+                                        )
+                                    ),
+                                baseDate,
+                            )
+                        } else null
+                    if (agendaWeekly != null) {
+                        weekly = null
+                        return@runBlocking emptyList<Row>()
+                    }
                     if (!agenda) look = WidgetStyles.get(snapshot.settings, "courseDay")
                     val isWeek =
                         provider?.className?.substringAfterLast('.') ==
@@ -88,7 +180,8 @@ class CourseWidgetService : RemoteViewsService() {
                             dark = WeekWidgetAppearance.dark(this@CourseWidgetService, snapshot)
                             val week =
                                 com.itimetable.lab.domain.WeekWidgetLayout.week(
-                                    Rules.week(table.startDate, baseDate),
+                                    if (batches.any { !it.mondayConfirmed }) 1
+                                    else Rules.week(table.startDate, baseDate),
                                     snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
                                         ?: 0,
                                     table.maxWeek,
@@ -116,6 +209,8 @@ class CourseWidgetService : RemoteViewsService() {
                                     times = times,
                                     courses = courses,
                                     style = look,
+                                    importBatches = batches,
+                                    importNotes = repo.dao.importNotes(table.id),
                                 ),
                                 week,
                                 dark,
@@ -125,6 +220,8 @@ class CourseWidgetService : RemoteViewsService() {
                             )
                         } else null
                     if (isWeek) return@runBlocking emptyList<Row>()
+                    if (!agenda && batches.any { !it.mondayConfirmed })
+                        return@runBlocking emptyList<Row>()
                     val agendaWeek = provider?.className == AgendaWeekWidget::class.java.name
                     val next =
                         provider?.className?.substringAfterLast('.') ==
@@ -258,6 +355,22 @@ class CourseWidgetService : RemoteViewsService() {
         }
 
         override fun getViewAt(position: Int): RemoteViews {
+            agendaWeekly?.let { renderer ->
+                return RemoteViews(packageName, R.layout.widget_agenda_week_row).apply {
+                    setImageViewBitmap(R.id.widget_week_row, renderer.row(position))
+                    AgendaWeekWidgets.dayViews.forEachIndexed { day, view ->
+                        setContentDescription(view, renderer.description(position, day))
+                        setOnClickFillInIntent(
+                            view,
+                            Intent()
+                                .putExtra(
+                                    "agendaDate",
+                                    renderer.monday.plusDays(day.toLong()).toString(),
+                                ),
+                        )
+                    }
+                }
+            }
             weekly?.let { renderer ->
                 return RemoteViews(packageName, R.layout.widget_week_row).apply {
                     setImageViewBitmap(R.id.widget_week_row, renderer.row(position))
@@ -269,6 +382,19 @@ class CourseWidgetService : RemoteViewsService() {
                 }
             }
             val row = rows.getOrNull(position) ?: Row("", "", Color.TRANSPARENT)
+            if (agendaRows && row.heading)
+                return RemoteViews(packageName, R.layout.widget_agenda_completed).apply {
+                    setTextViewText(R.id.widget_completed_heading, row.title)
+                    setTextColor(
+                        R.id.widget_completed_heading,
+                        if (dark) 0xffadb3bf.toInt() else 0xff848995.toInt(),
+                    )
+                    setContentDescription(R.id.widget_completed_heading, "折叠或展开${row.title}")
+                    setOnClickFillInIntent(
+                        R.id.widget_completed_heading,
+                        Intent().putExtra("widgetId", widgetId).putExtra("toggleCompleted", true),
+                    )
+                }
             return RemoteViews(
                     packageName,
                     if (agendaRows) R.layout.widget_row else R.layout.widget_course_row,
@@ -304,7 +430,8 @@ class CourseWidgetService : RemoteViewsService() {
                     )
                     setViewVisibility(
                         R.id.widget_time_column,
-                        if (row.heading) android.view.View.GONE else android.view.View.VISIBLE,
+                        if (row.heading || (agendaRows && compactDay)) android.view.View.GONE
+                        else android.view.View.VISIBLE,
                     )
                     setViewVisibility(
                         R.id.widget_row_bar,
@@ -312,11 +439,13 @@ class CourseWidgetService : RemoteViewsService() {
                         else android.view.View.VISIBLE,
                     )
                     val tint =
-                        androidx.core.graphics.ColorUtils.blendARGB(
-                            if (dark) 0xff252932.toInt() else Color.WHITE,
-                            row.color,
-                            if (dark) .25f else .12f,
-                        )
+                        if (row.done) (if (dark) 0xff30333a.toInt() else 0xffe9eaee.toInt())
+                        else
+                            androidx.core.graphics.ColorUtils.blendARGB(
+                                if (dark) 0xff252932.toInt() else Color.WHITE,
+                                row.color,
+                                if (dark) .25f else .12f,
+                            )
                     val flat = row.heading || row.color == Color.TRANSPARENT
                     setInt(
                         R.id.widget_row_card,
@@ -339,7 +468,9 @@ class CourseWidgetService : RemoteViewsService() {
                     )
                     setImageViewResource(
                         R.id.widget_done_icon,
-                        if (row.done) R.drawable.widget_checked else R.drawable.widget_unchecked,
+                        if (row.done && agendaRows) R.drawable.widget_checked_muted
+                        else if (row.done) R.drawable.widget_checked
+                        else R.drawable.widget_unchecked,
                     )
                     setContentDescription(
                         R.id.widget_done,
@@ -368,7 +499,7 @@ class CourseWidgetService : RemoteViewsService() {
                 }
         }
 
-        override fun getCount() = weekly?.count ?: rows.size
+        override fun getCount() = agendaWeekly?.count ?: weekly?.count ?: rows.size
 
         override fun getItemId(position: Int) = position.toLong()
 
@@ -376,7 +507,9 @@ class CourseWidgetService : RemoteViewsService() {
 
         override fun hasStableIds() = false
 
-        override fun getLoadingView(): RemoteViews? = null
+        override fun getLoadingView(): RemoteViews? =
+            if (agendaWeekly != null) RemoteViews(packageName, R.layout.widget_agenda_loading)
+            else null
 
         override fun onDestroy() {
             rows = emptyList()

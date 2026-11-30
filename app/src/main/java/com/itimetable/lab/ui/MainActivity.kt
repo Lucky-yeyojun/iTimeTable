@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     internal var keyboardBottomInset = 0
     internal var contentTopInsetDp = 0
     internal var screen = "schedule"
+    internal var settingsQuery = ""
     internal val history = mutableListOf<String>()
     internal var selectedWeek = 0
     internal var selectedDate: LocalDate? = null
@@ -76,6 +77,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
     internal var themeSheet: BottomSheetDialog? = null
+    internal var wallpaperSheet: BottomSheetDialog? = null
+    internal var wallpaperLoading = false
+    internal var preservingWallpaperDraft = false
     internal var themePickerOpen = false
     internal var themeRefresh: (() -> Unit)? = null
     internal val wallpaperLoader by lazy { WallpaperLoader(this) }
@@ -88,25 +92,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val scrollPositions = mutableMapOf<String, Int>()
+    private val listScrollStates = mutableMapOf<String, android.os.Parcelable>()
     internal val chooseFile =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) readImport(uri)
+        registerForActivityResult(ImportDocument()) { uri -> if (uri != null) readImport(uri) }
+    internal val chooseSmartImage =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) readSmartImage(uri)
         }
+    internal val chooseSmartFile =
+        registerForActivityResult(ImportDocument()) { uri -> if (uri != null) readSmartFile(uri) }
     internal val chooseBackground =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
-                wallpaperLoader.evict(uri.toString())
-                runCatching {
-                    contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-                saveStyle { background = uri.toString() }
+                editWallpaper(uri)
             }
         }
     internal val chooseEmptyImage =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 runCatching {
                     contentResolver.takePersistableUriPermission(
@@ -118,9 +120,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     internal val createFile =
-        registerForActivityResult(
-            ActivityResultContracts.CreateDocument("application/octet-stream")
-        ) { uri ->
+        registerForActivityResult(ExportDocument()) { uri ->
             if (uri != null)
                 runCatching {
                         (contentResolver.openOutputStream(uri) ?: error("无法写入所选文件")).use {
@@ -139,6 +139,10 @@ class MainActivity : AppCompatActivity() {
         configureContinuousWindow()
         savedInstanceState?.let {
             screen = it.getString("screen", "schedule")
+            it.getString("wallpaperEdit")?.let { json ->
+                vm.wallpaperEdit =
+                    runCatching { Gson().fromJson(json, WallpaperEdit::class.java) }.getOrNull()
+            }
             selectedWeek = it.getInt("week", 0)
             selectedDate =
                 it.getString("selectedDate")?.let { value ->
@@ -178,6 +182,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     .getOrNull()
                     .orEmpty()
+            settingsQuery = it.getString("settingsQuery", "")
             themePickerOpen = it.getBoolean("themePickerOpen", false)
         }
         onBackPressedDispatcher.addCallback(
@@ -275,6 +280,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.intelligence.updates.collect {
+                    if (
+                        ::data.isInitialized &&
+                            screen in
+                                listOf("smartImport", "smartReview", "assistant", "aiSettings")
+                    ) {
+                        if (screen == "smartImport" && vm.intelligence.showReview) {
+                            vm.intelligence.showReview = false
+                            navigate("smartReview")
+                        } else render()
+                    }
+                }
+            }
+        }
         if (
             intent?.data != null &&
                 intent.action !in listOf("itimetable.OPEN_AGENDA", "add_schedule", "add_course")
@@ -308,7 +329,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        vm.intelligence.saveDraft(applicationContext)
         out.putString("screen", screen)
+        out.putString("settingsQuery", settingsQuery)
         out.putInt("week", selectedWeek)
         out.putString("selectedDate", selectedDate?.toString())
         out.putBoolean("themePickerOpen", themePickerOpen)
@@ -328,11 +351,15 @@ class MainActivity : AppCompatActivity() {
         out.putString("schoolType", schoolType)
         out.putString("widgetStyleKind", widgetStyleKind)
         out.putString("pendingFilename", pendingFilename)
+        vm.wallpaperEdit?.let { out.putString("wallpaperEdit", Gson().toJson(it)) }
         if (pendingExport.isNotBlank())
             java.io.File(cacheDir, "pending-export.txt").writeText(pendingExport)
     }
 
     override fun onDestroy() {
+        preservingWallpaperDraft = !isFinishing
+        wallpaperSheet?.dismiss()
+        wallpaperSheet = null
         datePopover?.dismiss()
         datePopover = null
         agendaSheet?.setOnDismissListener(null)
@@ -430,6 +457,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun back() {
+        if (closeSettingsSearch()) return
         if (screen == "web" && webView?.canGoBack() == true) {
             webView?.goBack()
             return
@@ -447,8 +475,6 @@ class MainActivity : AppCompatActivity() {
 
     internal fun leave() {
         clockJob?.cancel()
-        webView?.destroy()
-        webView = null
         if (history.isNotEmpty()) {
             screen = history.removeAt(history.lastIndex)
             render()
@@ -463,6 +489,7 @@ class MainActivity : AppCompatActivity() {
         // Background agenda updates must not recreate an authenticated browser page.
         if (screen == "web" && renderedScreen == "web" && webView?.isAttachedToWindow == true)
             return
+        val keepSettingsFocus = screen == "settings" && glassScene.chrome.findViewWithTag<EditText>("settings_search")?.hasFocus() == true
         datePopover?.dismiss()
         datePopover = null
         if (screen != "agendaEditor") {
@@ -487,6 +514,9 @@ class MainActivity : AppCompatActivity() {
         if (renderedScreen.isNotBlank())
             scrollPositions[renderedScreen] =
                 (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.scrollY ?: 0
+        (root.findViewWithTag<View>("page_list") as? ListView)?.onSaveInstanceState()?.let {
+            listScrollStates[renderedScreen] = it
+        }
         val oldScroll = scrollPositions[screen] ?: 0
         if (renderedScreen == "agenda" && screen == "agenda") captureAgendaPositions()
         else {
@@ -494,7 +524,7 @@ class MainActivity : AppCompatActivity() {
             agendaMovePositions.clear()
         }
         renderedScreen = screen
-        if (screen != "web") {
+        if (screen !in listOf("web", "smartImport", "smartReview", "aiSettings")) {
             webView?.destroy()
             webView = null
         }
@@ -533,6 +563,11 @@ class MainActivity : AppCompatActivity() {
             "reminderFeedback" -> showReminderFeedback()
             "advanced" -> showAdvanced()
             "import" -> showImport()
+            "smartImport" -> showSmartImport()
+            "smartReview" -> showSmartReview()
+            "smartStatus" -> showSmartStatus()
+            "assistant" -> showAssistant()
+            "aiSettings" -> showAiSettings()
             "fileImport" -> showReferenceImport()
             "schools" -> showSchools()
             "web" -> showWeb()
@@ -546,11 +581,18 @@ class MainActivity : AppCompatActivity() {
         }
         localizeTree(root)
         updateGlassDock()
+        addSettingsSearch(keepSettingsFocus)
         if (themePickerOpen) showThemePicker()
+        if (vm.wallpaperEdit != null) resumeWallpaperEditor()
         if (oldScroll > 0)
             (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.post {
                 (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.scrollTo(0, oldScroll)
             }
+        listScrollStates[screen]?.let { state ->
+            (root.findViewWithTag<View>("page_list") as? ListView)?.let { list ->
+                list.post { list.onRestoreInstanceState(state) }
+            }
+        }
     }
 
     internal fun page(
@@ -752,6 +794,7 @@ class MainActivity : AppCompatActivity() {
                 { preview -> previewScheduleWeek(preview) },
             )
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        showSmartReminder()
     }
 
     internal fun showWeekPicker() {

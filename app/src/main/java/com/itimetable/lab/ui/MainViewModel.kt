@@ -18,6 +18,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    internal var wallpaperEdit: WallpaperEdit? = null
+    internal val intelligence = IntelligenceSession()
+    internal val intelligenceScope
+        get() = viewModelScope
+
     val repository = (app as LabApplication).repository
     private val mutable = MutableStateFlow<Snapshot?>(null)
     val state = mutable.asStateFlow()
@@ -28,6 +33,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reloadRequested = false
 
     init {
+        intelligence.restoreDraft(app)
         reload()
     }
 

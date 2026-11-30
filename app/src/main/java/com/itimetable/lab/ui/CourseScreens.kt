@@ -106,6 +106,7 @@ internal fun MainActivity.showCourse(full: FullCourse) {
 
 internal fun MainActivity.showCourses() {
     val body = page("已添课程", "添加") { newCourse() }
+    if (data.importBatches.isNotEmpty()) body.setting("完善导入信息", "首周日期、上课时间与待排课程") { navigate("smartStatus") }
     body.section("${data.table.name} · ${data.courses.size} 门课程")
     if (data.courses.isEmpty()) body.setting("还没有添加课程", "点击右上角添加课程")
     data.courses.forEach { c ->
@@ -114,7 +115,7 @@ internal fun MainActivity.showCourses() {
             c.sessions.joinToString("\n") {
                 val m = it.meeting
                 "周${Rules.dayNames[m.day-1]}  第${m.startNode}-${m.startNode+m.step-1}节  ${Rules.weekText(m)}"
-            },
+            }.ifBlank { "已保存 · 排课信息待完善" },
             action = { showCourse(c) },
         )
     }

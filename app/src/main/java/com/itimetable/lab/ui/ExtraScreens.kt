@@ -158,9 +158,7 @@ internal fun MainActivity.showWidgetConfig() {
         WeekWidgetPreviews.publish(this@showWidgetConfig, data)
     }
     body.addView(
-        text("周课表预览跟随当前课表，其余为示例。四类组件均支持拉伸。", 13f).apply {
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
+        text("周课表与周日程使用当前数据预览。四类组件均支持拉伸。", 13f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }
     )
     com.itimetable.lab.integration.WidgetCatalog.choices.forEach { choice ->
         body.section(choice.label)
@@ -168,6 +166,10 @@ internal fun MainActivity.showWidgetConfig() {
             ImageView(this).apply {
                 if (choice.provider == WeekWidget::class.java)
                     setImageBitmap(Widgets.render(data, 0))
+                else if (
+                    choice.provider == com.itimetable.lab.integration.AgendaWeekWidget::class.java
+                )
+                    setImageBitmap(com.itimetable.lab.integration.AgendaWeekWidgets.preview(data))
                 else setImageResource(choice.preview)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = choice.label + "示例预览"
@@ -201,6 +203,7 @@ internal fun MainActivity.showWidgetConfig() {
         widgetStyleKind = "courseDay"
         navigate("widgetStyle")
     }
+    addAgendaWidgetSettings(body)
 }
 
 internal fun MainActivity.showAbout() {
@@ -219,6 +222,7 @@ internal fun MainActivity.showAbout() {
     )
     body.section("版本")
     body.setting(getString(com.itimetable.lab.R.string.app_name), value = BuildConfig.VERSION_NAME)
+    body.setting("滑动体验", value = if (BuildConfig.CLASSIC_SCROLL) "Classic" else "Current")
     body.setting("GitHub 项目", value = "Lucky-yeyojun/iTimeTable") {
         startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable"))
@@ -245,8 +249,7 @@ internal fun MainActivity.showIntro() {
         )
     fun show(i: Int) {
         val pair = pages[i]
-        com.google.android.material.dialog
-            .MaterialAlertDialogBuilder(this)
+        LabDialogBuilder(this)
             .setTitle(pair.first)
             .setMessage(pair.second)
             .setNegativeButton("跳过", null)

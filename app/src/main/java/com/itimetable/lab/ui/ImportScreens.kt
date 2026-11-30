@@ -11,6 +11,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.gson.*
 import com.itimetable.lab.data.SpreadsheetReader
+import com.itimetable.lab.data.smartSource
 import com.itimetable.lab.domain.*
 import com.itimetable.lab.ui.LabDialogBuilder as MaterialAlertDialogBuilder
 import java.io.File
@@ -59,7 +60,10 @@ internal fun MainActivity.showExport() {
                     when (i) {
                         1 -> Transfer.ical(p)
                         2 -> Transfer.csv(p)
-                        else -> Transfer.backup(p)
+                        else ->
+                            if (data.importBatches.isNotEmpty())
+                                SmartArchive.write(data.smartSource())
+                            else Transfer.backup(p)
                     }
                 pendingFilename = data.table.name.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".$ext"
                 if (i == 3) {
@@ -103,6 +107,21 @@ internal fun MainActivity.shareImage() {
 
 internal fun MainActivity.showImport() {
     val body = page("导入课表")
+    val smart = aiCard(body, 20)
+    val top = row()
+    top.addView(
+        ImageView(this).apply {
+            setImageResource(com.itimetable.lab.R.drawable.ic_lucide_scan_text)
+            setColorFilter(AI_BLUE)
+        },
+        LinearLayout.LayoutParams(dp(27), dp(27)).apply { rightMargin = dp(12) },
+    )
+    top.addView(text("智能导入", 20f, ink(0xff263043.toInt()), true))
+    smart.addView(top)
+    smart.addView(
+        text("把截图、网页和文字，整理成你的课表。", 13f, AI_MUTED).apply { setPadding(0, dp(10), 0, dp(16)) }
+    )
+    smart.addView(aiAction("开始整理课表") { startSmartImport() }, LinearLayout.LayoutParams(-1, dp(44)))
     body.section("从教务导入")
     body.setting("选择学校", "在内置浏览器中打开学校教务系统") { navigate("schools") }
     body.section("从文件导入")
@@ -162,6 +181,7 @@ private fun MainActivity.importInstructions(title: String, description: String, 
 
 internal fun MainActivity.readImport(uri: Uri) {
     lifecycleScope.launch {
+        var smart: SmartSchedule? = null
         runCatching {
                 withContext(Dispatchers.IO) {
                     val filename =
@@ -175,10 +195,14 @@ internal fun MainActivity.readImport(uri: Uri) {
                         } ?: error("无法读取文件")
                     if (filename.endsWith(".xlsx", true) || filename.endsWith(".xls", true))
                         SpreadsheetReader.read(bytes, filename)
-                    else parseContent(decodeText(bytes), filename)
+                    else {
+                        val decoded = decodeText(bytes)
+                        smart = SmartArchive.read(decoded)
+                        if (smart != null) ParsedSchedule() else parseContent(decoded, filename)
+                    }
                 }
             }
-            .onSuccess { previewImport(it) }
+            .onSuccess { result -> smart?.let { openSmartReview(it) } ?: previewImport(result) }
             .onFailure { error(it) }
     }
 }
@@ -202,7 +226,8 @@ private fun decodeText(bytes: ByteArray): String {
 
 private fun MainActivity.parseContent(text: String, filename: String = ""): ParsedSchedule =
     when {
-        filename.endsWith(com.itimetable.lab.domain.compatibilityBackupSuffix(), true) || filename.endsWith(".itimetable_schedule", true) ||
+        filename.endsWith(com.itimetable.lab.domain.compatibilityBackupSuffix(), true) ||
+            filename.endsWith(".itimetable_schedule", true) ||
             text.lines().filter { it.isNotBlank() }.size == 5 && text.trimStart().startsWith("{") ->
             Transfer.readBackup(text)
         filename.endsWith(".html", true) || text.contains(Regex("(?i)<(html|table|!doctype)")) ->
@@ -214,6 +239,15 @@ private fun MainActivity.parseContent(text: String, filename: String = ""): Pars
 
 internal fun MainActivity.parseText(text: String) {
     lifecycleScope.launch {
+        val restored = runCatching { SmartArchive.read(text) }
+        if (restored.isFailure) {
+            error(restored.exceptionOrNull()!!)
+            return@launch
+        }
+        restored.getOrNull()?.let {
+            openSmartReview(it)
+            return@launch
+        }
         runCatching { withContext(Dispatchers.Default) { parseContent(text) } }
             .onSuccess { previewImport(it) }
             .onFailure { error(it) }
@@ -278,9 +312,38 @@ internal fun MainActivity.showSchools() {
         edit,
         LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(16), dp(10), dp(16), dp(16)) },
     )
-    val address=EditText(this).apply { hint="输入教务系统网址（https://…）";contentDescription="学校网址输入";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
-    root.addView(address,LinearLayout.LayoutParams(-1,dp(48)).apply {setMargins(dp(20),0,dp(20),0)})
-    root.addView(button("打开教务网址") { val url=address.text.toString().trim().let { if("://" in it) it else "https://$it" };val uri=Uri.parse(url);if(uri.scheme !in listOf("https","http") || uri.host.isNullOrBlank() || url.any {it.isWhitespace()}) {address.error="请输入有效的网址"} else {schoolName="自定义教务系统";schoolUrl=url;schoolType="";navigate("web")} },LinearLayout.LayoutParams(-1,dp(44)).apply {setMargins(dp(16),dp(4),dp(16),dp(12))})
+    val address =
+        EditText(this).apply {
+            hint = "输入教务系统网址（https://…）"
+            contentDescription = "学校网址输入"
+            setSingleLine()
+            inputType =
+                android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+    root.addView(
+        address,
+        LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(20), 0, dp(20), 0) },
+    )
+    root.addView(
+        button("打开教务网址") {
+            val url = address.text.toString().trim().let { if ("://" in it) it else "https://$it" }
+            val uri = Uri.parse(url)
+            if (
+                uri.scheme !in listOf("https", "http") ||
+                    uri.host.isNullOrBlank() ||
+                    url.any { it.isWhitespace() }
+            ) {
+                address.error = "请输入有效的网址"
+            } else {
+                schoolName = "自定义教务系统"
+                schoolUrl = url
+                schoolType = ""
+                navigate("web")
+            }
+        },
+        LinearLayout.LayoutParams(-1, dp(44)).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) },
+    )
     val all =
         runCatching {
                 JsonParser.parseString(
@@ -293,7 +356,7 @@ internal fun MainActivity.showSchools() {
             .getOrDefault(emptyList())
     var shown = all
     val list =
-        ListView(this).apply {
+        InsetListView(this).apply {
             dividerHeight = 1
             divider =
                 android.graphics.drawable.ColorDrawable(
@@ -361,19 +424,27 @@ internal fun MainActivity.showWeb() {
             setNavigationOnClickListener { back() }
             menu.add(0, 1, 0, "导入").setShowAsAction(2)
             menu.add(0, 2, 1, "打开网址").setShowAsAction(2)
+            menu.add(0, 5, 4, "智能识别").setShowAsAction(0)
             menu.add(0, 4, 2, if (desktop) "手机" else "桌面").apply {
                 isCheckable = true
                 isChecked = desktop
                 setShowAsAction(2)
             }
             setOnMenuItemClickListener { item ->
+                if (item.itemId == 5) {
+                    captureSmartWeb()
+                    return@setOnMenuItemClickListener true
+                }
                 if (item.itemId == 4) {
                     desktop = !desktop
                     item.isChecked = desktop
                     item.title = if (desktop) "手机" else "桌面"
                     webView?.let { web ->
                         web.settings.userAgentString =
-                            if (desktop) BrowserMode.desktopAgent(WebSettings.getDefaultUserAgent(this@showWeb))
+                            if (desktop)
+                                BrowserMode.desktopAgent(
+                                    WebSettings.getDefaultUserAgent(this@showWeb)
+                                )
                             else WebSettings.getDefaultUserAgent(this@showWeb)
                         web.settings.useWideViewPort = desktop
                         web.settings.loadWithOverviewMode = desktop
@@ -419,8 +490,9 @@ internal fun MainActivity.showWeb() {
         addGlassHeader(toolbar)
         applyContentInsets(72)
     } else root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
-    webView?.destroy()
-    val web = WebView(this)
+    val previous = webView
+    (previous?.parent as? android.view.ViewGroup)?.removeView(previous)
+    val web = previous ?: WebView(this)
     webView = web
     web.settings.javaScriptEnabled = true
     web.settings.domStorageEnabled = true
@@ -452,6 +524,7 @@ internal fun MainActivity.showWeb() {
             }
         }
     root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+    if (previous != null) return
     if (schoolUrl.startsWith("http://") || schoolUrl.startsWith("https://")) web.loadUrl(schoolUrl)
     else {
         web.loadDataWithBaseURL(

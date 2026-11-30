@@ -163,5 +163,17 @@
   "课表已被删除": "The timetable has been deleted",
   "显示自定义空课表图片": "Show custom empty-timetable image",
   "未选择图片时只显示渐变背景": "Show only the gradient when no image is selected",
-  "自定义空课表图片": "Custom empty-timetable image"
+  "自定义空课表图片": "Custom empty-timetable image",
+  "搜索设置": "Search settings",
+  "清除搜索": "Clear search",
+  "搜索结果": "Search results",
+  "没有匹配的设置": "No matching settings",
+  "试试“主题”“午休”或“小组件”": "Try “theme”, “lunch” or “widget”",
+  "选择绑定课表": "Choose a timetable",
+  "课表 · 课表数据": "Timetable · Data",
+  "课表 · 上课时间": "Timetable · Class times",
+  "智能体验 · DeepSeek": "Intelligence · DeepSeek",
+  "日程设置 · 单日日程小组件": "Agenda settings · Day widget",
+  "外观与显示 · 应用界面": "Appearance · Interface",
+  "提醒设置 · 共用设置": "Reminders · Shared settings"
 }

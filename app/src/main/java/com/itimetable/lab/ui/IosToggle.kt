@@ -71,6 +71,7 @@ internal class IosToggle(context: Context) : View(context), Checkable {
                     start()
                 }
         if (changed) {
+            actionTick()
             (context as? MainActivity)?.deferUiRefresh(340)
             onCheckedChange?.invoke(value)
             sendAccessibilityEvent(

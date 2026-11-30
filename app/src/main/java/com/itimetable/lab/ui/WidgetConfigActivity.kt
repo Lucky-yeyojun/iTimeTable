@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 
 /** Standard host configuration with a visible sample and type-specific options. */
 class WidgetConfigActivity : AppCompatActivity() {
+    internal var surfaceOptions = SurfaceOptions()
     private var pinToken = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +43,21 @@ class WidgetConfigActivity : AppCompatActivity() {
         val repository = (application as LabApplication).repository
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) { repository.snapshot() }
+            val mode =
+                when (data.settings["theme"]) {
+                    "浅色" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                    "深色" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                    else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
+            if (delegate.localNightMode != mode) delegate.localNightMode = mode
+            if (isFinishing) return@launch
+            tintWindowControls(window)
+            surfaceOptions =
+                SurfaceOptions(
+                    data.settings["liquidGlass"] != "false",
+                    data.settings["reduceTransparency"] == "true",
+                    data.settings["reduceMotion"] == "true",
+                )
             val body =
                 column().apply {
                     setPadding(dp(20), dp(32), dp(20), dp(24))
@@ -60,71 +76,86 @@ class WidgetConfigActivity : AppCompatActivity() {
                 ImageView(this@WidgetConfigActivity).apply {
                     if (choice.provider == WeekWidget::class.java)
                         setImageBitmap(Widgets.render(data, 0))
+                    else if (
+                        choice.provider ==
+                            com.itimetable.lab.integration.AgendaWeekWidget::class.java
+                    )
+                        setImageBitmap(
+                            com.itimetable.lab.integration.AgendaWeekWidgets.preview(data)
+                        )
                     else setImageResource(choice.preview)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     contentDescription = choice.label + "示例预览"
                 }
             body.addView(preview, LinearLayout.LayoutParams(-1, dp(300)))
             var previewJob: Job? = null
-            var tables: Spinner? = null
+            var selectedTableIndex =
+                data.tables
+                    .indexOfFirst {
+                        it.id ==
+                            (data.settings["widget.$id.table"]?.toLongOrNull() ?: data.table.id)
+                    }
+                    .coerceAtLeast(0)
             if (!choice.agenda) {
                 body.addView(text("绑定课表", 14f).apply { setPadding(0, dp(16), 0, dp(8)) })
-                tables =
-                    Spinner(this@WidgetConfigActivity).apply {
-                        adapter =
-                            ArrayAdapter(
-                                this@WidgetConfigActivity,
-                                android.R.layout.simple_spinner_dropdown_item,
-                                data.tables.map { it.name },
-                            )
-                        setSelection(
-                            data.tables
-                                .indexOfFirst {
-                                    it.id ==
-                                        (data.settings["widget.$id.table"]?.toLongOrNull()
-                                            ?: data.table.id)
-                                }
-                                .coerceAtLeast(0)
-                        )
-                    }
-                tables.onItemSelectedListener =
-                    object : AdapterView.OnItemSelectedListener {
-                        override fun onNothingSelected(parent: AdapterView<*>?) {}
-
-                        override fun onItemSelected(
-                            parent: AdapterView<*>?,
-                            view: android.view.View?,
-                            position: Int,
-                            selectedId: Long,
-                        ) {
-                            if (choice.provider != WeekWidget::class.java) return
-                            val selected = data.tables[position]
-                            previewJob?.cancel()
-                            previewJob =
-                                lifecycleScope.launch {
-                                    val image =
-                                        withContext(Dispatchers.IO) {
-                                            Widgets.render(
-                                                data.copy(
-                                                    table = selected,
-                                                    style = repository.style(selected),
-                                                    times =
-                                                        repository.times(
-                                                            data.timeTables.firstOrNull {
-                                                                it.id == selected.timeTableId
-                                                            }
-                                                        ),
-                                                    courses = repository.dao.courses(selected.id),
+                fun updatePreview(position: Int) {
+                    if (choice.provider != WeekWidget::class.java) return
+                    val selected = data.tables[position]
+                    previewJob?.cancel()
+                    previewJob =
+                        lifecycleScope.launch {
+                            val image =
+                                withContext(Dispatchers.IO) {
+                                    Widgets.render(
+                                        data.copy(
+                                            table = selected,
+                                            style = repository.style(selected),
+                                            times =
+                                                repository.times(
+                                                    data.timeTables.firstOrNull {
+                                                        it.id == selected.timeTableId
+                                                    }
                                                 ),
-                                                0,
-                                            )
-                                        }
-                                    preview.setImageBitmap(image)
+                                            courses = repository.dao.courses(selected.id),
+                                        ),
+                                        0,
+                                    )
                                 }
+                            preview.setImageBitmap(image)
                         }
+                }
+                val selector =
+                    text(data.tables[selectedTableIndex].name + "  ⌄", 16f).apply {
+                        contentDescription = "选择绑定课表"
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(dp(16), dp(10), dp(16), dp(10))
+                        background =
+                            rounded(
+                                if (darkTheme()) 0xff25262d.toInt()
+                                else android.graphics.Color.WHITE,
+                                dp(18).toFloat(),
+                            )
+                        minHeight = dp(52)
                     }
-                body.addView(tables)
-            } else body.addView(text("显示本机日程；右上角 + 直接添加日程。完成后的处理跟随日程管理设置。", 13f))
+                selector.setOnClickListener {
+                    LabDialogBuilder(this@WidgetConfigActivity)
+                        .setTitle("绑定课表")
+                        .setSingleChoiceItems(
+                            data.tables.map { it.name }.toTypedArray(),
+                            selectedTableIndex,
+                        ) { dialog, position ->
+                            selectedTableIndex = position
+                            selector.text = data.tables[position].name + "  ⌄"
+                            selector.actionTick()
+                            updatePreview(position)
+                            dialog.dismiss()
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+                body.addView(selector, LinearLayout.LayoutParams(-1, -2))
+                updatePreview(selectedTableIndex)
+            } else body.addView(text("显示本机日程；单日日程可切换日期、在桌面弹窗新增。默认隐藏已完成项，可在日程设置中开启。", 13f))
             val dark =
                 com.google.android.material.checkbox
                     .MaterialCheckBox(this@WidgetConfigActivity)
@@ -136,7 +167,8 @@ class WidgetConfigActivity : AppCompatActivity() {
             else body.addView(text("周课表同步所选课表的外观和时间，目标 3×3，支持双向拉伸；实际最小格数由桌面决定。", 13f))
             val addButton =
                 button(if (pin) "添加到桌面" else "添加组件") {
-                    val tableChoice = tables?.selectedItemPosition?.let { data.tables[it].id }
+                    val tableChoice =
+                        if (choice.agenda) null else data.tables[selectedTableIndex].id
                     val darkChoice = dark.isChecked
                     if (pin) {
                         pinToken = java.util.UUID.randomUUID().toString()
@@ -196,7 +228,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 column().apply {
                     setBackgroundColor(pageColor())
                     addView(
-                        ScrollView(this@WidgetConfigActivity).apply {
+                        InsetScrollView(this@WidgetConfigActivity).apply {
                             isFillViewport = true
                             addView(body)
                         },

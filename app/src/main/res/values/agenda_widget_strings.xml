@@ -1,0 +1,8 @@
+<resources>
+ <string name="widget_day_add">在桌面添加日程</string>
+ <string name="widget_day_previous">前一天</string>
+ <string name="widget_day_next">后一天</string>
+ <string name="widget_day_today">返回今天</string>
+ <string name="widget_day_empty">暂无待办日程</string>
+ <string name="quick_agenda_row">"%1$s    %2$s"</string>
+</resources>

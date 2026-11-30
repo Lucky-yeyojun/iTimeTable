@@ -1,23 +1,14 @@
 package com.itimetable.lab.ui
 
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.view.Choreographer
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewConfiguration
 import android.widget.*
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.itimetable.lab.R
 import java.time.format.DateTimeFormatter
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal data class GlassTab(
     val label: String,
@@ -91,6 +82,13 @@ internal fun MainActivity.showGlassScheduleHeader() {
     labels.addView(date)
     labels.addView(subtitle)
     row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+    val assistant =
+        icon(R.drawable.ic_lucide_sparkles, "课表助手") { navigate("assistant") }
+            .apply {
+                background = null
+                setPadding(dp(9), dp(11), dp(9), dp(11))
+            }
+    row.addView(assistant, LinearLayout.LayoutParams(dp(38), dp(44)))
     val share =
         icon(R.drawable.ic_outline_share1_24, "分享课表") {}
             .apply {
@@ -110,6 +108,7 @@ internal fun MainActivity.showGlassScheduleHeader() {
         subtitle.setTextColor(if (dark) 0xffc4cde1.toInt() else 0xff69768d.toInt())
         share.setColorFilter(ink)
         more.setColorFilter(ink)
+        assistant.setColorFilter(ink)
     }
     share.setColorFilter(if (darkTheme()) Color.WHITE else 0xff25334c.toInt())
     more.setColorFilter(if (darkTheme()) Color.WHITE else 0xff25334c.toInt())
@@ -136,9 +135,11 @@ internal fun MainActivity.updateGlassDock() {
         val add = GlassPanel(this, scene, 28)
         val button =
             icon(R.drawable.ic_outline_add_24, "添加课程") {
-                scene.dock.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
-                if (screen == "agenda") newAgenda() else newCourse()
-            }
+                    scene.dock.performHapticFeedback(
+                        android.view.HapticFeedbackConstants.CONTEXT_CLICK
+                    )
+                    if (screen == "agenda") newAgenda() else newCourse()
+                }
                 .apply {
                     background = null
                     setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -157,7 +158,8 @@ internal fun MainActivity.updateGlassDock() {
         )
     }
     scene.tabs?.select(index, animate = scene.dock.visibility == View.VISIBLE || scene.frames > 1)
-    (scene.dock.getChildAt(1) as? ViewGroup)?.getChildAt(0)?.contentDescription = if (screen == "agenda") "添加日程" else "添加课程"
+    (scene.dock.getChildAt(1) as? ViewGroup)?.getChildAt(0)?.contentDescription =
+        if (screen == "agenda") "添加日程" else "添加课程"
     scene.dock.visibility = View.VISIBLE
 }
 
@@ -167,21 +169,14 @@ internal fun MainActivity.applyGlassSheet(
     body: View,
     cornerDp: Int = 32,
 ) {
-    sheet.window?.let { window ->
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !darkTheme()
-            isAppearanceLightNavigationBars = !darkTheme()
-        }
-    }
+    sheet.window?.let { tintWindowControls(it) }
     if (!glassEnabled()) {
         sheet.setContentView(body)
         return
     }
+    body.background = null
     val panel =
-        GlassPanel(this, glassScene, cornerDp).apply {
-            adaptsToBackdrop = false
-            addView(body, FrameLayout.LayoutParams(-1, -2))
-        }
+        surfacePanel(glassScene, cornerDp).apply { addView(body, FrameLayout.LayoutParams(-1, -2)) }
     sheet.setContentView(panel)
     sheet.setOnShowListener {
         val container =
@@ -196,7 +191,7 @@ internal fun MainActivity.showGlassMenu(
     labels: List<String>,
     onSelect: (Int) -> Unit,
 ) {
-    val panel = GlassPanel(this, glassScene, 26).apply { adaptsToBackdrop = false }
+    val panel = surfacePanel(glassScene, 26)
     val body = column().apply { setPadding(dp(7), dp(7), dp(7), dp(7)) }
     val popup =
         PopupWindow(panel, dp(246), -2, true).apply {

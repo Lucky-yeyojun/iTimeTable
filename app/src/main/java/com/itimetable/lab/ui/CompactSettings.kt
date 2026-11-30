@@ -18,7 +18,7 @@ internal fun MainActivity.choiceMenu(
     datePopover?.dismiss()
     val width = minOf(dp(272), resources.displayMetrics.widthPixels - dp(32))
     val panel: FrameLayout =
-        if (glassEnabled()) GlassPanel(this, glassScene, 18)
+        if (glassEnabled()) surfacePanel(glassScene, 18)
         else
             FrameLayout(this).apply {
                 background =
@@ -150,7 +150,10 @@ internal fun MainActivity.compactOption(
             }
         )
         addView(
-            ImageView(this@compactOption).apply { setImageResource(R.drawable.ic_choice_chevrons) },
+            ImageView(this@compactOption).apply {
+                setImageResource(R.drawable.ic_choice_chevrons)
+                imageTintList = android.content.res.ColorStateList.valueOf(ink(0xff77767f.toInt()))
+            },
             LinearLayout.LayoutParams(dp(18), dp(20)).apply { marginStart = dp(5) },
         )
         setOnClickListener { choose(this) }
@@ -161,6 +164,20 @@ internal fun MainActivity.compactOption(
 internal fun MainActivity.showAgendaSettings() {
     val body = insetPage("日程设置")
     addAgendaManagement(body)
+    addAgendaWidgetSettings(body)
+}
+
+internal fun MainActivity.addAgendaWidgetSettings(body: LinearLayout) {
+    body.section("单日日程小组件")
+    val show = com.itimetable.lab.domain.AgendaDayLayout.showCompleted(data.settings)
+    compactOption(compactGroup(body), "显示已完成日程", if (show) "显示，移至底部" else "隐藏") { anchor ->
+        choiceMenu(anchor, listOf("隐藏", "显示，移至底部"), if (show) 1 else 0) { index ->
+            setOption(
+                com.itimetable.lab.domain.AgendaDayLayout.SHOW_COMPLETED,
+                (index == 1).toString(),
+            )
+        }
+    }
 }
 
 internal fun MainActivity.addAgendaManagement(body: LinearLayout) {

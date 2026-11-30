@@ -1,4 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.kapt"); id("org.jetbrains.kotlin.plugin.compose") }
+val scrollProfile = providers.gradleProperty("scrollProfile").orElse("current").get()
+require(scrollProfile in setOf("classic", "current")) { "scrollProfile must be classic or current" }
 android {
     namespace = "com.itimetable.lab"
     compileSdk = 35
@@ -8,8 +10,9 @@ android {
         manifestPlaceholders["installationId"] = applicationId!!
         minSdk = 23
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.6.3"
+        versionCode = 28
+        versionName = "2.2.0"
+        buildConfigField("boolean", "CLASSIC_SCROLL", (scrollProfile == "classic").toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes { getByName("release") { isMinifyEnabled = false } }

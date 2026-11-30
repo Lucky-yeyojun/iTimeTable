@@ -27,6 +27,8 @@ Windows 使用 `gradlew.bat`。输出：`app/build/outputs/apk/debug/app-debug.a
 
 连接自己的 Android 测试设备后运行 `./gradlew connectedDebugAndroidTest`。测试会创建合成课表并在结束时删除；请在测试设备上执行，先备份需要保留的数据。宣传截图由 MarketingCaptureTest 产生，使用合成课程。
 
+2.0 的 `IntelligenceDeviceTest` 使用本机 HTTP 协议样例，`SmartStorageTest` 验证缺失字段、迁移、备份与撤销。`DeepSeekLiveTest` 是显式选择的付费网络联调套件：须先在应用内配置自己的 Key，使用 `am instrument -e class com.itimetable.lab.DeepSeekLiveTest -e allowLiveDeepSeek true` 单独执行。它只发送合成文字、生成图片与内存课表，不读取真实课程，也不向数据库写入日程。不带显式参数时该套件跳过，不产生 API 调用。
+
 ## 目录
 
 `app/src/main` 为应用；`app/src/test` 为 JVM 测试；`app/src/androidTest` 为设备测试；`tests/fixtures` 为合成兼容样本；`docs/screenshots` 与 `docs/previews` 为公开素材。公开源码仅包含应用、合成测试样本和文档；不包含本机工具、构建缓存或签名私钥。

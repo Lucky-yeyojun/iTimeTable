@@ -368,7 +368,7 @@ private fun MainActivity.addAgendaCard(parent: LinearLayout, entry: AgendaEntry,
         LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(3) },
     )
     val card =
-        if (entry.completed && entry.event != null)
+        if (entry.event != null)
             SwipeAgendaCard(this, surface) {
                 agendaAnimateNext = true
                 vm.change {

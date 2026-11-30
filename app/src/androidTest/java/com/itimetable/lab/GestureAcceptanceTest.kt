@@ -106,9 +106,7 @@ class GestureAcceptanceTest {
             device.click(point.centerX(), point.centerY() + rowHeight)
             assertNull(device.findObject(By.descContains("创建选中课程")))
             s.onActivity {
-                assertNull(
-                    it.root.findViewWithTag<ScheduleView>("schedule_view").creation,
-                )
+                assertNull(it.root.findViewWithTag<ScheduleView>("schedule_view").creation)
             }
             select(s, 7)
             device.findObject(By.descContains("上方边界课程")).click()
@@ -160,14 +158,28 @@ class GestureAcceptanceTest {
                 s.onActivity { it.openGlassTab(destination) }
                 SystemClock.sleep(600)
                 var before = 0
-                s.onActivity { before = it.root.findViewWithTag<android.widget.ScrollView>("page_scroll").scrollY }
-                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 30)
+                s.onActivity {
+                    before =
+                        it.root.findViewWithTag<android.widget.ScrollView>("page_scroll").scrollY
+                }
+                device.swipe(
+                    device.displayWidth / 2,
+                    device.displayHeight * 3 / 4,
+                    device.displayWidth / 2,
+                    device.displayHeight / 3,
+                    30,
+                )
                 SystemClock.sleep(600)
                 s.onActivity {
                     val scroll = it.root.findViewWithTag<android.widget.ScrollView>("page_scroll")
-                    val range = scroll.getChildAt(0).height + scroll.paddingTop + scroll.paddingBottom - scroll.height
+                    val range =
+                        scroll.getChildAt(0).height + scroll.paddingTop + scroll.paddingBottom -
+                            scroll.height
                     if (range > 0) assertTrue("$destination must scroll", scroll.scrollY > before)
-                    assertFalse("$destination must not block an impossible scroll", range <= 0 && scroll.canScrollVertically(1))
+                    assertFalse(
+                        "$destination must not block an impossible scroll",
+                        range <= 0 && scroll.canScrollVertically(1),
+                    )
                 }
             }
             shot("12-scrolling-import")
@@ -225,6 +237,9 @@ class GestureAcceptanceTest {
             assertTrue(device.findObject(By.desc("第12周")).isChecked)
             shot("04-week-chips")
             device.findObject(By.desc("关闭周数")).click()
+            val discard = device.wait(Until.findObject(By.text("放弃并关闭")), 5000)
+            assertNotNull("Changed weeks require confirmation before discarding", discard)
+            discard.click()
             s.onActivity { assertTrue(Rules.active(it.draft.meetings.first(), 1)) }
             assertTrue(device.wait(Until.gone(By.desc("关闭周数")), 3000))
             SystemClock.sleep(400)
@@ -356,7 +371,7 @@ class GestureAcceptanceTest {
                 File(context.getExternalFilesDir(null), "gesture-acceptance").apply { mkdirs() }
             assertTrue(device.takeScreenshot(File(dir, "09-liquid-stretch.png")))
             send(android.view.MotionEvent.ACTION_UP, end.centerX().toFloat())
-            assertNotNull(device.wait(Until.findObject(By.text("课表数据")), 5000))
+            assertNotNull(device.wait(Until.findObject(By.text("当前课表")), 5000))
             SystemClock.sleep(650)
             s.onActivity { assertEquals(3f, it.glassScene.tabs!!.visualPosition, .02f) }
             shot("10-liquid-settled")

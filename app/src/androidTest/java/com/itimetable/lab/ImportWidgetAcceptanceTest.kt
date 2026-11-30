@@ -532,6 +532,13 @@ class ImportWidgetAcceptanceTest {
             home(s)
             s.onActivity { it.openGlassTab("settings") }
             shot("06-settings")
+            s.onActivity { a ->
+                val target = all(a.root).filterIsInstance<TextView>().first { it.text.toString() == "外观与显示" }
+                val xy = IntArray(2)
+                target.getLocationOnScreen(xy)
+                a.root.findViewWithTag<ScrollView>("page_scroll").scrollBy(0, xy[1] - a.dp(160))
+            }
+            instrument.waitForIdleSync()
             assertNotNull(device.wait(Until.findObject(By.text("外观与显示")), 7000))
             device.findObject(By.text("外观与显示")).click()
             assertNotNull(device.wait(Until.findObject(By.text("课表外观")), 7000))
@@ -609,8 +616,8 @@ class ImportWidgetAcceptanceTest {
                         .filterIsInstance<com.google.android.material.appbar.MaterialToolbar>()
                         .single()
                 assertEquals(
-                    "Only rc4 actions and desktop switch",
-                    setOf(1, 2, 4),
+                    "Original import, URL and desktop controls coexist with smart recognition",
+                    setOf(1, 2, 4, 5),
                     (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it).itemId }.toSet(),
                 )
                 a.webView!!.loadDataWithBaseURL(

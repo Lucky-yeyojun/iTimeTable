@@ -151,72 +151,83 @@ object Reminders {
             for (offset in 0..7) {
                 val date = now.toLocalDate().plusDays(offset.toLong())
                 val week = Rules.week(data.table.startDate, date)
-                data.courses.forEach { c ->
-                    c.sessions.forEachIndexed { idx, session ->
-                        val m = session.meeting
-                        if (m.day == date.dayOfWeek.value && Rules.active(m, week))
-                            for (isEnd in listOf(false, true)) {
-                                if (isEnd && !endEnabled || !isEnd && !startEnabled) continue
-                                val time =
-                                    if (isEnd) {
-                                        if (m.ownTime) m.endTime
-                                        else data.times.getOrNull(m.startNode + m.step - 2)?.second
-                                    } else {
-                                        if (m.ownTime) m.startTime
-                                        else data.times.getOrNull(m.startNode - 1)?.first
-                                    }
-                                val local =
-                                    runCatching { LocalTime.parse(time) }.getOrNull() ?: continue
-                                val mins =
-                                    data.settings[if (isEnd) "endMinutes" else "reminderMinutes"]
-                                        ?.toLongOrNull() ?: if (isEnd) 0L else 20L
-                                val at = date.atTime(local).atZone(now.zone).minusMinutes(mins)
-                                if (!at.isAfter(now)) continue
-                                val id = "${c.course.id}:$idx:$date:$isEnd".hashCode()
-                                ids += id.toString()
-                                val intent =
-                                    Intent(context, ReminderReceiver::class.java)
-                                        .putExtra(
-                                            "ongoing",
-                                            data.settings["reminderOngoing"] == "true",
+                data.courses
+                    .filter { data.importBatches.none { b -> !b.mondayConfirmed } }
+                    .forEach { c ->
+                        c.sessions.forEachIndexed { idx, session ->
+                            val m = session.meeting
+                            if (m.day == date.dayOfWeek.value && Rules.active(m, week))
+                                for (isEnd in listOf(false, true)) {
+                                    if (isEnd && !endEnabled || !isEnd && !startEnabled) continue
+                                    val time =
+                                        if (isEnd) {
+                                            if (m.ownTime) m.endTime
+                                            else
+                                                data.times
+                                                    .getOrNull(m.startNode + m.step - 2)
+                                                    ?.second
+                                        } else {
+                                            if (m.ownTime) m.startTime
+                                            else data.times.getOrNull(m.startNode - 1)?.first
+                                        }
+                                    val local =
+                                        runCatching { LocalTime.parse(time) }.getOrNull()
+                                            ?: continue
+                                    val mins =
+                                        data.settings[
+                                                if (isEnd) "endMinutes" else "reminderMinutes"]
+                                            ?.toLongOrNull() ?: if (isEnd) 0L else 20L
+                                    val at = date.atTime(local).atZone(now.zone).minusMinutes(mins)
+                                    if (!at.isAfter(now)) continue
+                                    val id = "${c.course.id}:$idx:$date:$isEnd".hashCode()
+                                    ids += id.toString()
+                                    val intent =
+                                        Intent(context, ReminderReceiver::class.java)
+                                            .putExtra(
+                                                "ongoing",
+                                                data.settings["reminderOngoing"] == "true",
+                                            )
+                                            .putExtra(
+                                                "silenceMode",
+                                                if (isEnd) 0
+                                                else
+                                                    data.settings["silenceMode"]?.toIntOrNull() ?: 0,
+                                            )
+                                            .putExtra("notificationId", id)
+                                            .putExtra(
+                                                "title",
+                                                c.course.name + if (isEnd) " · 下课提醒" else " · 上课提醒",
+                                            )
+                                            .putExtra(
+                                                "body",
+                                                "${if(isEnd)"下课" else "上课"}时间 $local  ${m.room}\n${m.teacher}",
+                                            )
+                                    val pending =
+                                        PendingIntent.getBroadcast(
+                                            context,
+                                            id,
+                                            intent,
+                                            PendingIntent.FLAG_UPDATE_CURRENT or
+                                                PendingIntent.FLAG_IMMUTABLE,
                                         )
-                                        .putExtra(
-                                            "silenceMode",
-                                            if (isEnd) 0
-                                            else data.settings["silenceMode"]?.toIntOrNull() ?: 0,
-                                        )
-                                        .putExtra("notificationId", id)
-                                        .putExtra(
-                                            "title",
-                                            c.course.name + if (isEnd) " · 下课提醒" else " · 上课提醒",
-                                        )
-                                        .putExtra(
-                                            "body",
-                                            "${if(isEnd)"下课" else "上课"}时间 $local  ${m.room}\n${m.teacher}",
-                                        )
-                                val pending =
-                                    PendingIntent.getBroadcast(
-                                        context,
-                                        id,
-                                        intent,
-                                        PendingIntent.FLAG_UPDATE_CURRENT or
-                                            PendingIntent.FLAG_IMMUTABLE,
+                                    if (
+                                        Build.VERSION.SDK_INT < 31 ||
+                                            alarms.canScheduleExactAlarms()
                                     )
-                                if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
-                                    alarms.setExactAndAllowWhileIdle(
-                                        0,
-                                        at.toInstant().toEpochMilli(),
-                                        pending,
-                                    )
-                                else
-                                    alarms.setAndAllowWhileIdle(
-                                        0,
-                                        at.toInstant().toEpochMilli(),
-                                        pending,
-                                    )
-                            }
+                                        alarms.setExactAndAllowWhileIdle(
+                                            0,
+                                            at.toInstant().toEpochMilli(),
+                                            pending,
+                                        )
+                                    else
+                                        alarms.setAndAllowWhileIdle(
+                                            0,
+                                            at.toInstant().toEpochMilli(),
+                                            pending,
+                                        )
+                                }
+                        }
                     }
-                }
             }
         prefs.edit().putStringSet("ids", ids).apply()
         val next = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).plusMinutes(1)
@@ -297,6 +308,14 @@ object Widgets {
                         .distinct()
                         .filter { widgetIds == null || it in widgetIds }
                 if (ids.isNotEmpty()) WidgetClock.schedule(context)
+                if (cls == AgendaWeekWidget::class.java) {
+                    ids.forEach { AgendaWeekWidgets.update(context, current, it, today) }
+                    return@forEach
+                }
+                if (cls == AgendaDayWidget::class.java) {
+                    ids.forEach { AgendaDayWidgets.update(context, current, it, today) }
+                    return@forEach
+                }
                 ids.forEach { id ->
                     val wanted = current.settings["widget.$id.table"]?.toLongOrNull()
                     val t = current.tables.find { it.id == wanted } ?: current.table
@@ -309,6 +328,8 @@ object Widgets {
                                 times =
                                     repo.times(current.timeTables.find { it.id == t.timeTableId }),
                                 courses = repo.dao.courses(t.id),
+                                importBatches = repo.dao.importBatches(t.id),
+                                importNotes = repo.dao.importNotes(t.id),
                             )
                     val views =
                         RemoteViews(
@@ -374,7 +395,8 @@ object Widgets {
                     val weekOffset = current.settings["widget.$id.weekOffset"]?.toIntOrNull() ?: 0
                     val week =
                         WeekWidgetLayout.week(
-                            Rules.week(data.table.startDate, today),
+                            if (data.importBatches.any { !it.mondayConfirmed }) 1
+                            else Rules.week(data.table.startDate, today),
                             weekOffset,
                             data.table.maxWeek,
                         )
@@ -423,6 +445,11 @@ object Widgets {
                         if (dark) 0xffc6c9d0.toInt() else 0xff777a80.toInt(),
                     )
                     views.setTextViewText(R.id.widget_empty, if (agendaWidget) "暂无日程" else "暂无课程")
+                    if (!agendaWidget && data.importBatches.any { !it.mondayConfirmed }) {
+                        views.setTextViewText(R.id.widget_title, "首周日期待设置")
+                        views.setTextViewText(R.id.widget_subtitle, "请在 App 确认首周周一")
+                        views.setTextViewText(R.id.widget_empty, "确认日期后显示当天课程")
+                    }
                     views.setTextColor(R.id.widget_next, headerColor)
                     views.setImageViewBitmap(
                         R.id.widget_calendar,
@@ -673,7 +700,9 @@ object Widgets {
         if (mode == 0)
             return WeekWidgetRenderer(
                     data,
-                    Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek),
+                    (if (data.importBatches.any { !it.mondayConfirmed }) 1
+                        else Rules.week(data.table.startDate))
+                        .coerceIn(1, data.table.maxWeek),
                     dark,
                     hostWidth - 24,
                 )

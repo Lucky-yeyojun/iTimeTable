@@ -23,7 +23,15 @@ internal fun MainActivity.applyTimetableBackground(view: View, style: Style) {
     if (style.background.startsWith("#"))
         runCatching { view.setBackgroundColor(Color.parseColor(style.background)) }
     else if (style.background.isNotBlank())
-        wallpaperLoader.apply(view, style.background)
+        wallpaperLoader.apply(
+            view,
+            style.background,
+            com.itimetable.lab.domain.WallpaperFraming(
+                style.wallpaperX,
+                style.wallpaperY,
+                style.wallpaperZoom,
+            ),
+        )
 }
 
 private fun MainActivity.setSolidBackground(enabled: Boolean) {
@@ -89,12 +97,21 @@ internal fun MainActivity.showAppearance() {
         }
     body
         .setting("背景图片", value = if (!solid && s.background.isNotBlank()) "已选择图片" else "长按恢复默认") {
-            chooseBackground.launch(arrayOf("image/*"))
+            chooseBackground.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+                        .ImageOnly
+                )
+            )
         }
         .setOnLongClickListener {
             saveStyle { background = Style().background }
             toast("已恢复默认背景")
             true
+        }
+    if (!solid && s.background.isNotBlank())
+        body.setting("调整图片取景", "拖动位置，双指缩放；始终保持照片比例") {
+            editWallpaper(android.net.Uri.parse(s.background), true)
         }
     body.colorSetting("表头颜色", s.textColor) { saveStyle { textColor = it } }
     body.setting("日期字体大小", value = "${s.headerTextSize} sp") {
@@ -128,23 +145,27 @@ internal fun MainActivity.showAppearance() {
         saveStyle { applyRecommendedCardAppearance() }
     }
     val before = data.settings["appearanceBefore140.${table.id}"]
-    if (before != null) body.setting("撤销本次推荐参数", "恢复升级前的卡片参数，保留当前背景和配色") {
-        val original = runCatching { vm.repository.gson.fromJson(before, Style::class.java) }.getOrNull()
-        if (original != null) {
-            val id = table.id
-            vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {
-                updateStyle(id) { applyCardAppearance(original) }
-                removeSetting("appearanceBefore140.$id")
+    if (before != null)
+        body.setting("撤销本次推荐参数", "恢复升级前的卡片参数，保留当前背景和配色") {
+            val original =
+                runCatching { vm.repository.gson.fromJson(before, Style::class.java) }.getOrNull()
+            if (original != null) {
+                val id = table.id
+                vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {
+                    updateStyle(id) { applyCardAppearance(original) }
+                    removeSetting("appearanceBefore140.$id")
+                }
             }
         }
-    }
     body.setting("恢复默认外观") {
         LabDialogBuilder(this)
             .setTitle("恢复默认外观？")
             .setNegativeButton("取消", null)
             .setPositiveButton("恢复") { _, _ ->
                 vm.change(com.itimetable.lab.integration.RefreshScope.WIDGETS) {
-                    dao.table(table.id)?.let { dao.update(it.copy(styleJson = gson.toJson(Style()))) }
+                    dao.table(table.id)?.let {
+                        dao.update(it.copy(styleJson = gson.toJson(Style())))
+                    }
                     removeSetting("solidColor.${table.id}")
                     removeSetting("wallpaper.${table.id}")
                 }

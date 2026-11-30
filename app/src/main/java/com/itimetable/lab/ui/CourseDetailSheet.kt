@@ -9,10 +9,20 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.itimetable.lab.R
 import com.itimetable.lab.data.FullCourse
+import com.itimetable.lab.data.saveSmartCourse
 import com.itimetable.lab.domain.Meeting
 import com.itimetable.lab.domain.Rules
 
 internal fun MainActivity.showCourseSheet(full: FullCourse, focus: Meeting? = null) {
+    data.importNotes.firstOrNull { it.courseId == full.course.id }?.let { note ->
+        val source = runCatching { com.google.gson.Gson().fromJson(note.payload, com.itimetable.lab.domain.SmartCourse::class.java) }.getOrNull()
+        if (source != null && com.itimetable.lab.domain.SmartImport.review(source).pending.isNotEmpty()) {
+            editSmartCourse(source) { edited ->
+                vm.change { saveSmartCourse(data.table, full.course.id, edited) }
+            }
+            return
+        }
+    }
     val course = full.course
     val sheet = GuardedBottomSheetDialog(this)
     val body = column().apply { setPadding(dp(14), dp(8), dp(14), dp(20)) }

@@ -77,13 +77,13 @@ internal fun MainActivity.showReferenceEditor() {
     }
     fun bindForm() {
         form.removeAllViews()
-        val nameRow = form.setting("").apply { removeAllViews() }
+        val nameRow = form.setting("").apply { removeAllViews(); setPadding(dp(14), 0, dp(14), 0) }
         nameRow.addView(
             EditText(this).apply {
                 id = R.id.et_name
                 contentDescription = "课程名称"
                 hint = "输入课程名称"
-                textSize = 18f
+                textSize = 16f
                 setTextColor(ink(0xff202128.toInt()))
                 setHintTextColor(0xffb3b5bd.toInt())
                 setSingleLine()
@@ -126,7 +126,7 @@ internal fun MainActivity.showReferenceEditor() {
             }
         }
         draft.meetings.forEachIndexed { index, m ->
-            val segment = row().apply { setPadding(dp(14), dp(22), dp(10), dp(8)) }
+            val segment = row().apply { setPadding(dp(14), dp(12), dp(10), dp(8)) }
             segment.addView(
                 text("时段 ${index+1}", 12f, 0xff85878f.toInt()),
                 LinearLayout.LayoutParams(0, dp(36), 1f),
