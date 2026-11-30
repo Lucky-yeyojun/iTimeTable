@@ -312,6 +312,10 @@ object Widgets {
                     ids.forEach { AgendaWeekWidgets.update(context, current, it, today) }
                     return@forEach
                 }
+                if (cls == AgendaDayWidget::class.java) {
+                    ids.forEach { AgendaDayWidgets.update(context, current, it, today) }
+                    return@forEach
+                }
                 ids.forEach { id ->
                     val wanted = current.settings["widget.$id.table"]?.toLongOrNull()
                     val t = current.tables.find { it.id == wanted } ?: current.table

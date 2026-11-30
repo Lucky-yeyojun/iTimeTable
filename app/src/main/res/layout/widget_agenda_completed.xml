@@ -1,0 +1,4 @@
+<android.widget.LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+ <android.widget.TextView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#22777A80"/>
+ <android.widget.TextView android:id="@+id/widget_completed_heading" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp" android:textSize="13sp" android:textColor="#848995"/>
+</android.widget.LinearLayout>

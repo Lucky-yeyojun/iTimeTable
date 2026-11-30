@@ -203,6 +203,7 @@ internal fun MainActivity.showWidgetConfig() {
         widgetStyleKind = "courseDay"
         navigate("widgetStyle")
     }
+    addAgendaWidgetSettings(body)
 }
 
 internal fun MainActivity.showAbout() {

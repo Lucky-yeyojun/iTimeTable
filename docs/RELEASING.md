@@ -2,7 +2,7 @@
 
 ## Public releases
 
-Use an English ASCII title, such as `iTimeTable 1.6.3`, `iTimeTable 1.6.3 Build 22` or `iTimeTable 2.0.0`. Keep tags and filenames in ASCII too. Keep pre-release markers only for actual pre-releases.
+Use an English ASCII title, such as `iTimeTable 2.1.0`. Keep tags and filenames in ASCII too. Advance the displayed semantic version for delivered changes: patches for fixes, minor versions for compatible features, and major versions for substantial changes. Increment the internal versionCode as well; do not distinguish new deliveries only by appending Build to an unchanged version name. Keep pre-release markers only for actual pre-releases.
 
 Write release notes for people using the app. Review every statement against the version being published. Use short **New**, **Improved** and **Fixed** sections describing visible changes and their benefits. Mention a limitation or upgrade action only when the user needs it. Do not paste development history, test transcripts, workflow steps, internal identifiers or maintainer handoff text into the release description.
 
@@ -41,10 +41,10 @@ The eight existing release pages now use English titles and user-facing English 
 Reference for reader-focused organization: [LocalSend releases](https://github.com/localsend/localsend/releases).
 Official release management: [GitHub documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
-## Current interaction candidate
+## Current candidate
 
-The current local candidate is **2.0.0 Build 25**, versionCode **25**, database **6**. It remains on the existing 2.0 development branch and pull request; it is not a new public Release. Keep `v1.6.3` selected as the latest stable release.
+The current candidate is **2.1.0**, versionCode **26**, database **6**. It stays on the existing development branch and PR; main and the latest stable v1.6.3 release remain unchanged.
 
-The complete local delivery is in `../../artifacts/releases/2.0.0-build25/`. Its `verification.json` identifies the reviewed source revision, signature and device evidence. The signed APK SHA-256 is `f1367710391819660363d078fc0c6b342059b107b093a5a35d7260ab9b2a9fb2`. The corresponding source archive has a separate checksum. This complete folder is for local recovery and review; only the APK and APK-only `SHA256SUMS.txt` belong in a future public Release.
+Local delivery: `../../artifacts/releases/2.1.0/`. The APK is `iTimeTable-2.1.0.apk`, SHA-256 `fe4954619d07c1c2ad07c0b2c168f02fbcf09388795f088b4b37a6e592251252`. `verification.json` records the matching source revision and actual checks. The source archive has a separate local checksum. Upload only the APK and APK-only `SHA256SUMS.txt` if a public release is later authorized; keep internal records and source ZIP local.
 
-For this candidate, read `docs/VALIDATION-2.0.0-build25.md` and `docs/INTERACTION_DESIGN.md`. Wallpaper framing adds optional Style JSON fields without a database migration. Preserve the maintainer certificate and use data-preserving replacement. Additional widget glass styling is deferred; the weekly agenda grid is included.
+Day agenda widgets provide date navigation, a standalone desktop editor and an opt-in completed section. Existing data and signing are preserved, without a database migration. Additional widget glass remains deferred. No separate review document is delivered to the user for this update.

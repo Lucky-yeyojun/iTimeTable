@@ -161,6 +161,20 @@ internal fun MainActivity.compactOption(
 internal fun MainActivity.showAgendaSettings() {
     val body = insetPage("日程设置")
     addAgendaManagement(body)
+    addAgendaWidgetSettings(body)
+}
+
+internal fun MainActivity.addAgendaWidgetSettings(body: LinearLayout) {
+    body.section("单日日程小组件")
+    val show = com.itimetable.lab.domain.AgendaDayLayout.showCompleted(data.settings)
+    compactOption(compactGroup(body), "显示已完成日程", if (show) "显示，移至底部" else "隐藏") { anchor ->
+        choiceMenu(anchor, listOf("隐藏", "显示，移至底部"), if (show) 1 else 0) { index ->
+            setOption(
+                com.itimetable.lab.domain.AgendaDayLayout.SHOW_COMPLETED,
+                (index == 1).toString(),
+            )
+        }
+    }
 }
 
 internal fun MainActivity.addAgendaManagement(body: LinearLayout) {

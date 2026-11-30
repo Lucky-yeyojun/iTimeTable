@@ -7,4 +7,14 @@
         <item name="android:windowBackground">#FDFBFF</item>
     </style>
     <style name="Theme.itimetable" parent="Theme.itimetable.Base"/>
+    <style name="Theme.itimetable.QuickAgenda" parent="Theme.Material3.DayNight.Dialog">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="colorPrimary">#FF2D65</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:backgroundDimAmount">0.18</item>
+    </style>
 </resources>

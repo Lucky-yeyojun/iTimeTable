@@ -131,7 +131,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                         }
                     }
                 body.addView(tables)
-            } else body.addView(text("显示本机日程；右上角 + 直接添加日程。完成后的处理跟随日程管理设置。", 13f))
+            } else body.addView(text("显示本机日程；单日日程可切换日期、在桌面弹窗新增。默认隐藏已完成项，可在日程设置中开启。", 13f))
             val dark =
                 com.google.android.material.checkbox
                     .MaterialCheckBox(this@WidgetConfigActivity)

@@ -6,9 +6,59 @@ import com.itimetable.lab.domain.Rules
 import com.itimetable.lab.domain.WeekWidgetLayout
 import com.itimetable.lab.ui.MainActivity
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class WidgetActionReceiver : BroadcastReceiver() {
+    private companion object {
+        val dayActions = Mutex()
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("dayDelta") || intent.hasExtra("toggleCompleted")) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    dayActions.withLock {
+                        val id = intent.getIntExtra("widgetId", -1)
+                        val provider =
+                            android.appwidget.AppWidgetManager.getInstance(context)
+                                .getAppWidgetInfo(id)
+                                ?.provider
+                                ?.className
+                        if (provider != AgendaDayWidget::class.java.name) return@launch
+                        val repo = (context.applicationContext as LabApplication).repository
+                        val settings = repo.settings()
+                        if (intent.hasExtra("dayDelta")) {
+                            val today = java.time.LocalDate.now()
+                            val selected =
+                                com.itimetable.lab.domain.AgendaDayLayout.selectedDate(
+                                    settings,
+                                    id,
+                                    today,
+                                )
+                            repo.setting(
+                                "widget.$id.selectedDate",
+                                com.itimetable.lab.domain.AgendaDayLayout.moveDate(
+                                    selected,
+                                    intent.getIntExtra("dayDelta", 0),
+                                    today,
+                                ),
+                            )
+                        } else {
+                            repo.setting(
+                                "widget.$id.completedCollapsed",
+                                (settings["widget.$id.completedCollapsed"] != "true").toString(),
+                            )
+                        }
+                        SystemRefresh.update(context, reminders = false)
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
         if (intent.hasExtra("weekDelta")) {
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
