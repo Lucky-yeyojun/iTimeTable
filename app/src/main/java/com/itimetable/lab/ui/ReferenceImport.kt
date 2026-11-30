@@ -8,6 +8,10 @@ import com.itimetable.lab.R
 
 internal fun MainActivity.showImportMenu(anchor: View) {
     val popup = PopupMenu(this, anchor)
+    popup.menu.add("智能导入").setIcon(R.drawable.ic_lucide_scan_text).setOnMenuItemClickListener {
+        startSmartImport()
+        true
+    }
     popup.menu.add("从教务导入").setIcon(R.drawable.ic_twotone_school_24).setOnMenuItemClickListener {
         navigate("schools")
         true

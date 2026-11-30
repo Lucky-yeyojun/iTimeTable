@@ -91,6 +91,11 @@ internal fun MainActivity.showGlassScheduleHeader() {
     labels.addView(date)
     labels.addView(subtitle)
     row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+    val assistant = icon(R.drawable.ic_lucide_sparkles, "课表助手") { navigate("assistant") }.apply {
+        background = null
+        setPadding(dp(9), dp(11), dp(9), dp(11))
+    }
+    row.addView(assistant, LinearLayout.LayoutParams(dp(38), dp(44)))
     val share =
         icon(R.drawable.ic_outline_share1_24, "分享课表") {}
             .apply {
@@ -110,6 +115,7 @@ internal fun MainActivity.showGlassScheduleHeader() {
         subtitle.setTextColor(if (dark) 0xffc4cde1.toInt() else 0xff69768d.toInt())
         share.setColorFilter(ink)
         more.setColorFilter(ink)
+        assistant.setColorFilter(ink)
     }
     share.setColorFilter(if (darkTheme()) Color.WHITE else 0xff25334c.toInt())
     more.setColorFilter(if (darkTheme()) Color.WHITE else 0xff25334c.toInt())

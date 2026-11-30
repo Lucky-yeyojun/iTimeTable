@@ -67,6 +67,7 @@ class CourseWidgetService : RemoteViewsService() {
                     tableId = table.id
                     val courses = repo.dao.courses(table.id)
                     val times = repo.times(snapshot.timeTables.find { it.id == table.timeTableId })
+                    val batches = repo.dao.importBatches(table.id)
                     val provider =
                         AppWidgetManager.getInstance(this@CourseWidgetService)
                             .getAppWidgetInfo(widgetId)
@@ -88,7 +89,7 @@ class CourseWidgetService : RemoteViewsService() {
                             dark = WeekWidgetAppearance.dark(this@CourseWidgetService, snapshot)
                             val week =
                                 com.itimetable.lab.domain.WeekWidgetLayout.week(
-                                    Rules.week(table.startDate, baseDate),
+                                    if (batches.any { !it.mondayConfirmed }) 1 else Rules.week(table.startDate, baseDate),
                                     snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
                                         ?: 0,
                                     table.maxWeek,
@@ -116,6 +117,8 @@ class CourseWidgetService : RemoteViewsService() {
                                     times = times,
                                     courses = courses,
                                     style = look,
+                                    importBatches = batches,
+                                    importNotes = repo.dao.importNotes(table.id),
                                 ),
                                 week,
                                 dark,
@@ -125,6 +128,7 @@ class CourseWidgetService : RemoteViewsService() {
                             )
                         } else null
                     if (isWeek) return@runBlocking emptyList<Row>()
+                    if (!agenda && batches.any { !it.mondayConfirmed }) return@runBlocking emptyList<Row>()
                     val agendaWeek = provider?.className == AgendaWeekWidget::class.java.name
                     val next =
                         provider?.className?.substringAfterLast('.') ==

@@ -1,5 +1,5 @@
 Source: https://github.com/lucide-icons/lucide
-Icon: calendar-days (adapted to Android VectorDrawable)
+Icons: calendar-days, sparkles, scan-text (adapted to Android VectorDrawable)
 
 ISC License
 

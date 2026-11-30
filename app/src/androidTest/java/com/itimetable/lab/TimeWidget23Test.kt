@@ -372,14 +372,17 @@ class TimeWidget23Test {
         val snap = runBlocking { repo.snapshot() }
         runBlocking { Widgets.update(context, repo, snap, date, setOf(id)) }
         assertNotNull(device.wait(Until.findObject(By.text("第 2 周 · 点此返回本周")), 10000))
-        s.onActivity { a ->
-            val list =
-                all(a.window.decorView).filterIsInstance<ListView>().first {
-                    it.id == R.id.widget_list
+        // The header can update before RemoteViews replaces the collection view.
+        await("Date-bound collection can scroll to the late period") {
+            s.onActivity { a ->
+                all(a.window.decorView).filterIsInstance<ListView>().firstOrNull {
+                    it.id == R.id.widget_list && it.count > 8
+                }?.let { list ->
+                    if (list.firstVisiblePosition < 8) list.setSelection(8)
                 }
-            list.setSelection(8)
+            }
+            device.findObject(By.desc("第 9 节课表")) != null
         }
-        assertNotNull(device.wait(Until.findObject(By.desc("第 9 节课表")), 8000))
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
         val expected =
             WeekWidgetRenderer(

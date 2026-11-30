@@ -41,9 +41,12 @@ internal fun MainActivity.showTableSettings() {
     }
     body.section("课表数据")
     body.setting("上课时间", value = "点击此处更改") { navigate("times") }
-    body.dateSetting("第一周的第一天", Rules.date(table.startDate)) { date ->
+    body.dateSetting(if (data.importBatches.isEmpty()) "第一周的第一天" else "首周周一日期", Rules.date(table.startDate)) { date ->
         selectedWeek = 0
-        vm.change { dao.update(table.copy(startDate = date.toString())) }
+        vm.change {
+            if (data.importBatches.isEmpty()) dao.update(table.copy(startDate = date.toString()))
+            else confirmSmartMonday(table.id, Rules.monday(date))
+        }
     }
     body.setting(
         "当前周",

@@ -45,6 +45,7 @@ fun rounded(color: Int, radius: Float) =
 fun Context.icon(resource: Int, description: String, action: () -> Unit) =
     ImageButton(this).apply {
         setImageResource(resource)
+        imageTintList = android.content.res.ColorStateList.valueOf(ink(Color.BLACK))
         contentDescription = tr(description)
         setPadding(dp(12))
         background =

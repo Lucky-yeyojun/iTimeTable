@@ -196,8 +196,9 @@ class ScheduleView(
                 LayoutParams(-1, -1),
             )
         val start = Rules.weekStart(data.table.startDate, week)
+        val dateConfirmed = data.importBatches.none { !it.mondayConfirmed }
         grid.addView(
-            context.text("${start.monthValue}\n月", 12f, style.textColor, true).apply {
+            context.text(if (dateConfirmed) "${start.monthValue}\n月" else "日\n期", 12f, style.textColor, true).apply {
                 gravity = android.view.Gravity.CENTER
                 setOnClickListener { clearCreation() }
             },
@@ -205,8 +206,8 @@ class ScheduleView(
         )
         days.forEachIndexed { index, day ->
             val date = Rules.courseDate(data.table.startDate, week, day)
-            val today = date == LocalDate.now()
-            val selected = date == selectedDate
+            val today = dateConfirmed && date == LocalDate.now()
+            val selected = dateConfirmed && date == selectedDate
             val muted = ColorUtils.setAlphaComponent(context.ink(style.textColor), 155)
             val title =
                 context.column().apply {
@@ -214,7 +215,7 @@ class ScheduleView(
                     tag = "date_header_$date"
                     isSelected = selected
                     contentDescription = "$date，周${Rules.dayNames[day-1]}"
-                    if (interactionEnabled && onDate != null)
+                    if (dateConfirmed && interactionEnabled && onDate != null)
                         setOnClickListener {
                             clearCreation()
                             onDate.invoke(date)
@@ -237,7 +238,7 @@ class ScheduleView(
             title.addView(
                 context
                     .text(
-                        date.dayOfMonth.toString(),
+                        if (dateConfirmed) date.dayOfMonth.toString() else "—",
                         style.headerTextSize.toFloat(),
                         if (selected) IOS_ACCENT else if (today) Color.WHITE else muted,
                     )

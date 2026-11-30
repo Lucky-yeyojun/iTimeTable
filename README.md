@@ -31,6 +31,24 @@ iTimeTable 是一款开源 Android 课表应用。课程安排、周数、教室
 
 1.6.3 支持午休、下午休息和大小课间配置，实时预览全天时间；周课表预览与真实组件共用绘制逻辑，并完善组件添加和日期刷新。日程支持完成分区与保留期限。课程导入完整恢复 1.4.0-rc4，浏览器支持桌面/手机切换；横竖屏切换保留当前登录页面。[本轮更新说明](docs/UPDATE-1.6.3.txt)。
 
+当前分支开发 **2.0.0 智能体验**：可选 DeepSeek 智能导入、课表问答、空闲查询与日程草稿。用户自行配置 API Key；原有导入和本地功能继续可用。缺失信息保留并提示完善，先导入再确认首周周一。[功能与隐私边界](docs/INTELLIGENCE.txt)。稳定下载仍以 Releases 最新正式版为准。
+
+<details>
+<summary>2.0 智能体验预览</summary>
+
+<table><tr>
+<td><img src="docs/intelligence/import-light.png" alt="智能导入"></td>
+<td><img src="docs/intelligence/review-light.png" alt="可编辑课表预览与首周提示"></td>
+<td><img src="docs/intelligence/assistant-draft.png" alt="日程草稿确认"></td>
+</tr><tr>
+<td><img src="docs/intelligence/assistant-dark.png" alt="深色课表助手"></td>
+<td><img src="docs/intelligence/review-dark.png" alt="深色课表预览"></td>
+</tr></table>
+
+真实应用截图，内容均为合成样例；没有包含 API Key 或个人课表。[验证记录](docs/VALIDATION-2.0.0.md)。
+
+</details>
+
 ## 下载
 
 **[前往 GitHub Releases 下载 APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)**
@@ -80,6 +98,7 @@ APK 由维护者签名，可用于后续版本覆盖更新。自行构建的调�
 | 本地课程提醒、小组件 | 不需要 |
 | 打开学校教务网页、登录学校系统 | 需要，由用户主动打开 |
 | 旧格式在线分享口令 | 需要，用户确认后连接第三方服务 |
+| 智能导入与课表助手（2.0） | 需要，主动发送所选内容至 DeepSeek，使用自己的 API Key |
 
 因此，“离线可用”指核心功能不依赖云端服务，并不意味着应用永远不联网。导出和系统分享由你选择目标；Android 系统数据备份受设备设置控制。在线分享会上传所选课表，使用前有单独确认。[完整隐私说明](docs/PRIVACY.md)。
 

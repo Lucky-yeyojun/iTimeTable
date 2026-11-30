@@ -3,6 +3,17 @@
 每轮改动先完成 Git 提交、逻辑检查和 MuMu 验收，再发布对应 APK。
 模拟器上的播放状态不能代替真机的扬声器与实际震感验证。
 
+## 当前发布状态
+
+2026-11-30 已按维护者授权补齐历史推送和发布，main 为 `2ff05fa`。
+`v1.4.0-rc4`、`v1.4.0-rc5`、`v1.4.0-rc6`、`v1.6.3-build21`、
+`v1.6.3-build22`、`v1.6.3` 六个版本均已发布，每版七个附件。
+最新稳定版是 `v1.6.3`（构建 23）；不要重复创建或移动这些标签。
+
+2.0 开发分支为 `codex/2.0-intelligence`，应用版本 2.0.0、构建 24。
+先按本轮验证记录验收，再推送分支与 PR。候选交付不等于自动替换稳定下载；
+正式发布时使用新标签 `v2.0.0`，核对已测提交、签名与附件。
+
 ## 1. 把已测试的代码推送到 GitHub
 
 在本项目 Git 目录执行：
@@ -11,10 +22,10 @@
 git status --short
 git log -1 --oneline
 git branch --show-current
-git push -u origin codex/1.6.3-time-widgets
+git push -u origin codex/2.0-intelligence
 ```
 
-本轮已验收分支为 `codex/1.6.3-time-widgets`。记录最后一条提交的编号和当前分支名。若使用 GitHub Desktop，打开本项目仓库，
+记录最后一条提交的编号和当前已验收分支名。若使用 GitHub Desktop，打开本项目仓库，
 选择当前分支并执行 Publish branch / Push origin。网页登录不等于命令行已登录；
 Git 要求认证时使用 GitHub 官方登录流程。
 
@@ -24,12 +35,11 @@ Git 要求认证时使用 GitHub 官方登录流程。
 ## 2. 创建发布草稿
 
 1. 打开 https://github.com/Lucky-yeyojun/iTimeTable/releases ，选择 Draft a new release。
-2. Choose a tag 填写与 APK 一致的标签，例如 `v1.6.3`。
-   若 v1.6.3 尚未公开发布，可使用该标签；若已发布旧构建，不移动旧标签，改用 v1.6.3-build23，App 版本名仍为 1.6.3。
+2. Choose a tag 填写与 APK 一致的新标签，例如 `v2.0.0`。已公开的旧标签不移动。
 3. Target 选择上一步已经推送且通过验收的分支，并确认提交编号。
-4. 标题填写 `iTimeTable 1.6.3`；正文填写改动、检查结果和未验证的设备范围。
-5. 上传交付目录中的 iTimeTable-1.6.3-build23.apk、iTimeTable-1.6.3-build23-source.zip、SHA256SUMS.txt；更新说明、验证记录及 verification.json 可一并上传。
-6. 本轮 1.6.3 使用正式版本命名，不勾选 This is a pre-release；可勾选 Set as latest release。
+4. 标题填写 `iTimeTable 2.0.0`；正文填写改动、检查结果和未验证的设备范围。
+5. 上传交付目录中的 iTimeTable-2.0.0.apk、iTimeTable-2.0.0-source.zip、SHA256SUMS.txt；更新说明、验证记录及 verification.json 一并上传。
+6. 经正式验收的 2.0.0 不勾选预发布，可设为 latest；若仍处候选验收阶段，不先发布正式版。
 7. 先保存草稿，核对附件版本和校验值，再点 Publish release。
 
 GitHub 自动附带的 Source code ZIP 来自标签对应提交；它不能替代 APK。
@@ -59,8 +69,13 @@ python scripts/prepare-device-tests.py app/build/outputs/apk/androidTest/release
 再以维护者证书签名生成的测试包，保留数据安装应用与测试包，执行 `am instrument`。
 此步骤只处理测试工具；不会修改待验收的应用 APK。测试脚本会恢复设置并删除自己的临时记录。
 
+智能功能协议测试使用本机 HTTP 合成服务，不代表真实模型联调。真实接口单独选择
+`com.itimetable.lab.DeepSeekLiveTest` 并明确传入 `-e allowLiveDeepSeek true`。
+先由用户在设备内填写 Key，不从聊天或命令行传入 Key。该套件只发送合成内容，
+会产生少量第三方 API 费用；不能把测试密钥或带私人输入的截图打包。
+
 ## 版本命名
 
-本轮按用户要求使用 1.6.3（versionCode 23）。后续兼容性修复通常递增补丁号，如 1.6.4；成组新增功能递增次版本，如 1.7.0；破坏兼容的变化才考虑主版本号。只有明确处于预发布阶段才使用 beta 或 rc 后缀，不能因每次修改仍在开发中就一直追加 rc。每次安装包发布都递增 versionCode。
+本轮是用户明确提出的 2.0 大版本，使用 2.0.0（versionCode 24），增加可选智能体验与备份协议。后续兼容修复递增补丁号，成组功能递增次版本。只有明确预发布才使用 beta 或 rc；候选构建不应反复强加 rc 名称。每次公开安装包递增 versionCode。
 
-交付位于外层工作区 artifacts/releases/1.6.3-build23/，相对本 Git 目录为 ../../artifacts/releases/1.6.3-build23/。先核对 SHA256SUMS.txt 和 verification.json 的提交编号，再上传附件。签名密钥、测试 APK 和本机工具不上传。
+2.0 交付位于外层工作区 artifacts/releases/2.0.0/，相对本 Git 目录为 ../../artifacts/releases/2.0.0/。先核对 SHA256SUMS.txt 和 verification.json 的提交编号，再上传附件。保留旧版交付；签名密钥、测试 APK 和本机工具不上传。

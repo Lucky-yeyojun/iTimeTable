@@ -119,20 +119,21 @@ class WeekWidgetRenderer(
         bitmap((44 * scale).roundToInt()).also { image ->
             val canvas = Canvas(image)
             val first = Rules.weekStart(data.table.startDate, week)
+            val dateConfirmed = data.importBatches.none { !it.mondayConfirmed }
             paint.textAlign = Paint.Align.CENTER
             label(
                 canvas,
-                "${first.monthValue}",
+                if (dateConfirmed) "${first.monthValue}" else "日",
                 gutter / 2,
                 17 * scale,
                 10f,
                 ink(style.textColor),
                 true,
             )
-            label(canvas, "月", gutter / 2, 34 * scale, 10f, ink(style.textColor), true)
+            label(canvas, if (dateConfirmed) "月" else "期", gutter / 2, 34 * scale, 10f, ink(style.textColor), true)
             plan.days.forEachIndexed { index, day ->
                 val date = Rules.courseDate(data.table.startDate, week, day)
-                val today = date == this.today
+                val today = dateConfirmed && date == this.today
                 val center = gutter + (index + .5f) * column
                 label(
                     canvas,
@@ -158,7 +159,7 @@ class WeekWidgetRenderer(
                 }
                 label(
                     canvas,
-                    date.dayOfMonth.toString(),
+                    if (dateConfirmed) date.dayOfMonth.toString() else "—",
                     center,
                     35 * scale,
                     if (compact) 10f else style.headerTextSize.toFloat(),
@@ -300,14 +301,15 @@ class WeekWidgetRenderer(
         canvas.restore()
     }
 
-    fun preview(): Bitmap {
+    fun preview(maxRows: Int = 8): Bitmap {
         val header = header()
-        val rows = minOf(count, 8)
+        val rows = minOf(count, maxRows.coerceIn(1, 60))
         return bitmap(header.height + (rows * rowHeight).toInt()).also { image ->
             val canvas = Canvas(image)
             canvas.drawColor(
                 runCatching { Color.parseColor(style.background) }
                     .getOrDefault(if (dark) 0xff172236.toInt() else Color.WHITE)
+                    .let { if (dark && it == Color.WHITE) 0xff202430.toInt() else it }
             )
             canvas.drawBitmap(header, 0f, 0f, null)
             repeat(rows) { index ->

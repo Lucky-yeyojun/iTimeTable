@@ -8,6 +8,8 @@ iTimeTable is an open-source Android timetable built with Kotlin, Jetpack Compos
 
 **[Download the Android APK](https://github.com/Lucky-yeyojun/iTimeTable/releases/latest)** · [Screenshots](docs/screenshots/) · [Build](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md)
 
+This branch develops **2.0.0**: optional DeepSeek import from images, text, webpages and spreadsheets, timetable questions, free-time lookup and event drafts. Bring your own API Key. Missing facts are retained for editing, and the first teaching Monday needs explicit confirmation. Existing offline imports remain available. See [scope and privacy](docs/INTELLIGENCE.txt); Releases still provides the latest stable download.
+
 <img src="docs/social-preview.png" alt="iTimeTable app previews">
 
 ## Features
@@ -29,6 +31,8 @@ Android 6.0+ is supported. No iOS or desktop build is currently available. Agend
 Courses are stored in Room / SQLite; preferences are stored in DataStore. Viewing and editing courses, local imports, widgets and reminders work offline. No advertising or analytics SDK is bundled.
 
 School webpages and the optional legacy online sharing protocol require a network connection when explicitly used. Online sharing uploads the chosen timetable after confirmation. Android system backups depend on device settings. See [Privacy](docs/PRIVACY.md).
+
+The optional 2.0 assistant sends selected content and required schedule facts to DeepSeek after opt-in. Its API Key is encrypted using Android Keystore and excluded from backups. No developer-owned shared Key is bundled.
 
 ## Build
 

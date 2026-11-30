@@ -151,7 +151,7 @@ object Reminders {
             for (offset in 0..7) {
                 val date = now.toLocalDate().plusDays(offset.toLong())
                 val week = Rules.week(data.table.startDate, date)
-                data.courses.forEach { c ->
+                data.courses.filter { data.importBatches.none { b -> !b.mondayConfirmed } }.forEach { c ->
                     c.sessions.forEachIndexed { idx, session ->
                         val m = session.meeting
                         if (m.day == date.dayOfWeek.value && Rules.active(m, week))
@@ -309,6 +309,8 @@ object Widgets {
                                 times =
                                     repo.times(current.timeTables.find { it.id == t.timeTableId }),
                                 courses = repo.dao.courses(t.id),
+                                importBatches = repo.dao.importBatches(t.id),
+                                importNotes = repo.dao.importNotes(t.id),
                             )
                     val views =
                         RemoteViews(
@@ -374,7 +376,7 @@ object Widgets {
                     val weekOffset = current.settings["widget.$id.weekOffset"]?.toIntOrNull() ?: 0
                     val week =
                         WeekWidgetLayout.week(
-                            Rules.week(data.table.startDate, today),
+                            if (data.importBatches.any { !it.mondayConfirmed }) 1 else Rules.week(data.table.startDate, today),
                             weekOffset,
                             data.table.maxWeek,
                         )
@@ -423,6 +425,11 @@ object Widgets {
                         if (dark) 0xffc6c9d0.toInt() else 0xff777a80.toInt(),
                     )
                     views.setTextViewText(R.id.widget_empty, if (agendaWidget) "暂无日程" else "暂无课程")
+                    if (!agendaWidget && data.importBatches.any { !it.mondayConfirmed }) {
+                        views.setTextViewText(R.id.widget_title, "首周日期待设置")
+                        views.setTextViewText(R.id.widget_subtitle, "请在 App 确认首周周一")
+                        views.setTextViewText(R.id.widget_empty, "确认日期后显示当天课程")
+                    }
                     views.setTextColor(R.id.widget_next, headerColor)
                     views.setImageViewBitmap(
                         R.id.widget_calendar,
@@ -673,7 +680,7 @@ object Widgets {
         if (mode == 0)
             return WeekWidgetRenderer(
                     data,
-                    Rules.week(data.table.startDate).coerceIn(1, data.table.maxWeek),
+                    (if (data.importBatches.any { !it.mondayConfirmed }) 1 else Rules.week(data.table.startDate)).coerceIn(1, data.table.maxWeek),
                     dark,
                     hostWidth - 24,
                 )

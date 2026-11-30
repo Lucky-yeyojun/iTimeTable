@@ -92,6 +92,14 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) readImport(uri)
         }
+    internal val chooseSmartImage =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) readSmartImage(uri)
+        }
+    internal val chooseSmartFile =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) readSmartFile(uri)
+        }
     internal val chooseBackground =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -275,6 +283,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.intelligence.updates.collect {
+                    if (::data.isInitialized && screen in listOf("smartImport", "smartReview", "assistant", "aiSettings")) {
+                        if (screen == "smartImport" && vm.intelligence.showReview) {
+                            vm.intelligence.showReview = false
+                            navigate("smartReview")
+                        } else render()
+                    }
+                }
+            }
+        }
         if (
             intent?.data != null &&
                 intent.action !in listOf("itimetable.OPEN_AGENDA", "add_schedule", "add_course")
@@ -308,6 +328,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        vm.intelligence.saveDraft(applicationContext)
         out.putString("screen", screen)
         out.putInt("week", selectedWeek)
         out.putString("selectedDate", selectedDate?.toString())
@@ -447,8 +468,6 @@ class MainActivity : AppCompatActivity() {
 
     internal fun leave() {
         clockJob?.cancel()
-        webView?.destroy()
-        webView = null
         if (history.isNotEmpty()) {
             screen = history.removeAt(history.lastIndex)
             render()
@@ -494,7 +513,7 @@ class MainActivity : AppCompatActivity() {
             agendaMovePositions.clear()
         }
         renderedScreen = screen
-        if (screen != "web") {
+        if (screen !in listOf("web", "smartImport", "smartReview", "aiSettings")) {
             webView?.destroy()
             webView = null
         }
@@ -533,6 +552,11 @@ class MainActivity : AppCompatActivity() {
             "reminderFeedback" -> showReminderFeedback()
             "advanced" -> showAdvanced()
             "import" -> showImport()
+            "smartImport" -> showSmartImport()
+            "smartReview" -> showSmartReview()
+            "smartStatus" -> showSmartStatus()
+            "assistant" -> showAssistant()
+            "aiSettings" -> showAiSettings()
             "fileImport" -> showReferenceImport()
             "schools" -> showSchools()
             "web" -> showWeb()
@@ -752,6 +776,7 @@ class MainActivity : AppCompatActivity() {
                 { preview -> previewScheduleWeek(preview) },
             )
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        showSmartReminder()
     }
 
     internal fun showWeekPicker() {

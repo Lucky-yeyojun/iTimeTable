@@ -71,6 +71,38 @@ class BrowserRotationTest {
 
     @Test fun desktopLoginSurvivesPortraitLandscapeAndBack() = checkLogin(true)
 
+    @Test fun smartImportRoundTripPreservesLiveLoginAndHistory() {
+        SessionFixture().use { server ->
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use { s ->
+                    assertNotNull(device.wait(Until.findObject(By.desc("课表导航")), 12000))
+                    s.onActivity { it.schoolUrl = server.url + "/login"; it.navigate("web") }
+                    await("Login form") { js(s, "!!document.getElementById('login')") == "true" }
+                    js(s, "document.getElementById('login').submit()")
+                    await("Logged in") { js(s, "document.title") == "已登录" }
+                    js(s, "document.getElementById('courses').click()")
+                    await("Timetable") { js(s, "document.title") == "课表页面" }
+                    js(s, "window.smartRoundTrip='preserved'")
+                    val count = server.documents.get()
+                    lateinit var browser: WebView
+                    s.onActivity { browser = it.webView!!; it.captureSmartWeb() }
+                    await("Smart source page") { var ok = false; s.onActivity { ok = it.screen == "smartImport" }; ok }
+                    s.onActivity { assertSame(browser, it.webView); it.back() }
+                    await("Returned browser") { var ok = false; s.onActivity { ok = it.screen == "web" }; ok }
+                    s.onActivity { assertSame(browser, it.webView) }
+                    assertEquals("preserved", js(s, "window.smartRoundTrip"))
+                    assertEquals(count, server.documents.get())
+                }
+            } finally {
+                inst.runOnMainSync {
+                    android.webkit.WebStorage.getInstance().deleteOrigin(server.url.removeSuffix(server.base))
+                    CookieManager.getInstance().setCookie(server.url, server.key + "=; Max-Age=0; Path=" + server.base)
+                }
+                CookieManager.getInstance().flush()
+            }
+        }
+    }
+
     private fun checkLogin(desktop: Boolean) {
         runBlocking { repo.setting(BrowserMode.KEY, desktop.toString()) }
         device.setOrientationNatural()
