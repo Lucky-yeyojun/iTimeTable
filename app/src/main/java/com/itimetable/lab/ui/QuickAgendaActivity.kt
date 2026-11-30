@@ -1,7 +1,5 @@
 package com.itimetable.lab.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.*
@@ -17,7 +15,6 @@ import com.itimetable.lab.R
 import com.itimetable.lab.domain.*
 import com.itimetable.lab.integration.SystemRefresh
 import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -57,6 +54,7 @@ class QuickAgendaActivity : AppCompatActivity() {
 
     private val model by viewModels<DraftModel>()
     private val gson = Gson()
+    private val pickers by lazy { QuickAgendaPickers(this) }
     private lateinit var save: TextView
     private lateinit var errorText: TextView
 
@@ -123,7 +121,6 @@ class QuickAgendaActivity : AppCompatActivity() {
             location.contentDescription = "日程位置"
             location.doAfterTextChanged { d.location = it.toString() }
             body.addView(locationBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            val timeRows = column()
             fun option(
                 parent: LinearLayout,
                 name: String,
@@ -138,40 +135,98 @@ class QuickAgendaActivity : AppCompatActivity() {
                     parent.addView(this, LinearLayout.LayoutParams(-1, dp(46)))
                 }
             }
-            lateinit var endDate: TextView
-            option(body, "开始日期", { d.startDate }) { label ->
-                pickDate(d.startDate) { chosen ->
-                    if (LocalDate.parse(d.endDate) < chosen) d.endDate = chosen.toString()
-                    d.startDate = chosen.toString()
-                    label.text = rowLabel("开始日期", d.startDate)
-                    endDate.text = rowLabel("结束日期", d.endDate)
+            val dates =
+                column().apply {
+                    background =
+                        rounded(
+                            if (darkTheme()) 0xff25262d.toInt() else Color.WHITE,
+                            dp(18).toFloat(),
+                        )
+                    setPadding(dp(12), dp(4), dp(12), dp(4))
+                }
+            fun capsule(value: String, description: String) =
+                text(value, 13f, IOS_ACCENT).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    minHeight = dp(42)
+                    background =
+                        rounded(
+                            if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(),
+                            dp(18).toFloat(),
+                        )
+                    contentDescription = description
+                }
+            fun bindDates() {
+                dates.removeAllViews()
+                for (start in listOf(true, false)) {
+                    if (!start)
+                        dates.addView(
+                            View(this@QuickAgendaActivity).apply {
+                                setBackgroundColor(
+                                    if (darkTheme()) 0xff3c3e47.toInt() else 0xffe7e8ec.toInt()
+                                )
+                            },
+                            LinearLayout.LayoutParams(-1, 1),
+                        )
+                    val name = if (start) "开始" else "结束"
+                    val date = LocalDate.parse(if (start) d.startDate else d.endDate)
+                    val line = row().apply { setPadding(0, dp(4), 0, dp(4)) }
+                    line.addView(text(name, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                    val controls =
+                        if (resources.configuration.fontScale > 1.35f) column() else row()
+                    val datePill =
+                        capsule(
+                            date.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d")),
+                            "$name" + "日期 日期选择",
+                        )
+                    datePill.setOnClickListener {
+                        pickers.date(datePill, date) { selected ->
+                            if (start) {
+                                d.startDate = selected.toString()
+                                if (LocalDate.parse(d.endDate) < selected)
+                                    d.endDate = selected.toString()
+                            } else d.endDate = selected.toString()
+                            bindDates()
+                        }
+                    }
+                    controls.addView(datePill)
+                    if (!d.allDay) {
+                        val timePill =
+                            capsule(if (start) d.startTime else d.endTime, "$name" + "时间 时间选择")
+                        timePill.setOnClickListener {
+                            pickers.time(
+                                timePill,
+                                "$name" + "时间",
+                                if (start) d.startTime else d.endTime,
+                            ) { value ->
+                                if (start) d.startTime = value else d.endTime = value
+                                bindDates()
+                            }
+                        }
+                        controls.addView(
+                            timePill,
+                            LinearLayout.LayoutParams(-2, -2).apply {
+                                if (resources.configuration.fontScale > 1.35f) topMargin = dp(6)
+                                else marginStart = dp(6)
+                            },
+                        )
+                    }
+                    line.addView(controls)
+                    dates.addView(line, LinearLayout.LayoutParams(-1, -2))
                 }
             }
-            endDate =
-                option(body, "结束日期", { d.endDate }) { label ->
-                    pickDate(d.endDate) { chosen ->
-                        d.endDate = chosen.toString()
-                        label.text = rowLabel("结束日期", d.endDate)
-                    }
-                }
             body.toggle("全天", d.allDay) { checked ->
                 d.allDay = checked
-                timeRows.visibility = if (checked) View.GONE else View.VISIBLE
+                bindDates()
             }
-            option(timeRows, "开始时间", { d.startTime }) { label ->
-                pickTime(d.startTime) { chosen ->
-                    d.startTime = chosen
-                    label.text = rowLabel("开始时间", chosen)
-                }
-            }
-            option(timeRows, "结束时间", { d.endTime }) { label ->
-                pickTime(d.endTime) { chosen ->
-                    d.endTime = chosen
-                    label.text = rowLabel("结束时间", chosen)
-                }
-            }
-            timeRows.visibility = if (d.allDay) View.GONE else View.VISIBLE
-            body.addView(timeRows)
+            bindDates()
+            body.addView(
+                dates,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(8)
+                    bottomMargin = dp(8)
+                },
+            )
             option(body, "重复", { AgendaRules.repeats[d.repeat].orEmpty() }) { label ->
                 LabDialogBuilder(this@QuickAgendaActivity)
                     .setTitle("重复")
@@ -254,43 +309,8 @@ class QuickAgendaActivity : AppCompatActivity() {
     private fun rowLabel(name: String, value: String) =
         getString(R.string.quick_agenda_row, name, value)
 
-    private fun pickDate(value: String, chosen: (LocalDate) -> Unit) {
-        val date = LocalDate.parse(value)
-        DatePickerDialog(
-                this,
-                { _, year, month, day -> chosen(LocalDate.of(year, month + 1, day)) },
-                date.year,
-                date.monthValue - 1,
-                date.dayOfMonth,
-            )
-            .apply {
-                datePicker.minDate =
-                    LocalDate.of(1900, 1, 1)
-                        .atStartOfDay(java.time.ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
-                datePicker.maxDate =
-                    LocalDate.of(2200, 12, 31)
-                        .atStartOfDay(java.time.ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
-            }
-            .show()
-    }
-
-    private fun pickTime(value: String, chosen: (String) -> Unit) {
-        val time = LocalTime.parse(value)
-        TimePickerDialog(
-                this,
-                { _, hour, minute -> chosen(LocalTime.of(hour, minute).toString()) },
-                time.hour,
-                time.minute,
-                true,
-            )
-            .show()
-    }
-
     private fun dismissEditor() {
+        if (pickers.dismiss()) return
         if (model.saving.value) return
         if (model.draft == model.initial) finishAndRemoveTask()
         else
@@ -299,6 +319,11 @@ class QuickAgendaActivity : AppCompatActivity() {
                 .setNegativeButton("继续编辑", null)
                 .setPositiveButton("放弃") { _, _ -> finishAndRemoveTask() }
                 .show()
+    }
+
+    override fun onDestroy() {
+        pickers.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(out: Bundle) {

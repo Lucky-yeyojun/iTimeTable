@@ -43,8 +43,10 @@ Official release management: [GitHub documentation](https://docs.github.com/en/r
 
 ## Current candidate
 
-The current candidate is **2.1.0**, versionCode **26**, database **6**. It stays on the existing development branch and PR; main and the latest stable v1.6.3 release remain unchanged.
+The current comparison candidate is **2.1.1**, versionCode **27**, database **6**. The existing development branch and PR remain in use; main, stable v1.6.3 and existing tags are unchanged. The user publishes Releases.
 
-Local delivery: `../../artifacts/releases/2.1.0/`. The APK is `iTimeTable-2.1.0.apk`, SHA-256 `fe4954619d07c1c2ad07c0b2c168f02fbcf09388795f088b4b37a6e592251252`. `verification.json` records the matching source revision and actual checks. The source archive has a separate local checksum. Upload only the APK and APK-only `SHA256SUMS.txt` if a public release is later authorized; keep internal records and source ZIP local.
+Build with `-PscrollProfile=classic` for native scrolling and fixed page chrome from the first 2.0.0 source (`821bd95`), or `-PscrollProfile=current` for the 2.1.0 scrolling and title handoff. Default: current. Both include the same desktop date capsules, compact calendar, time wheels and all 2.1.0 features. CI checks both profiles. These are replacement variants of one app: do not uninstall or clear data to compare them.
 
-Day agenda widgets provide date navigation, a standalone desktop editor and an opt-in completed section. Existing data and signing are preserved, without a database migration. Additional widget glass remains deferred. No separate review document is delivered to the user for this update.
+Local delivery: `../../artifacts/releases/2.1.1/`. APKs are `iTimeTable-2.1.1-Classic.apk` and `iTimeTable-2.1.1-Current.apk`; their hashes are in the APK-only `SHA256SUMS.txt`. The common source archive has a separate checksum. `verification.json` records the source revision, signer and actual checks. Keep these internal records and the source archive local.
+
+Choose the intended profile before publishing an APK and its matching checksum, with an English title and short user-facing notes. Do not upload the entire comparison folder. Extra launcher widget glass remains deferred. There is no database migration, new live API request, signing change or desktop cleanup.

@@ -238,7 +238,10 @@ class MotionDeviceTest {
         val frames = java.util.concurrent.CopyOnWriteArrayList<Long>()
         s.onActivity { a ->
             scroll = a.root.findViewWithTag("page_scroll")
-            assertNotNull(a.root.findViewWithTag<View>("page_large_title"))
+            assertEquals(
+                !BuildConfig.CLASSIC_SCROLL,
+                a.root.findViewWithTag<View>("page_large_title") != null,
+            )
             a.window.addOnFrameMetricsAvailableListener(
                 { _, metrics, _ -> frames.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION)) },
                 Handler(Looper.getMainLooper()),
@@ -556,6 +559,34 @@ class MotionDeviceTest {
         inst.waitForIdleSync()
         SystemClock.sleep(450)
         shot("title-expanded")
+        if (BuildConfig.CLASSIC_SCROLL) {
+            var headerY = 0
+            s.onActivity { a ->
+                val scroll = a.root.findViewWithTag<InsetScrollView>("page_scroll")
+                assertNull(a.root.findViewWithTag<View>("page_large_title"))
+                assertEquals(0, scroll.contentClipTop)
+                assertFalse(scroll.isVerticalScrollBarEnabled)
+                val title = a.glassScene.chrome.findViewWithTag<View>("page_classic_title")
+                val at = IntArray(2)
+                title.getLocationOnScreen(at)
+                headerY = at[1]
+                scroll.scrollTo(0, a.dp(120))
+                title.getLocationOnScreen(at)
+                assertEquals(headerY, at[1])
+            }
+            shot("classic-title-fixed")
+            device.swipe(540, 1450, 540, 700, 35)
+            device.swipe(540, 650, 540, 1400, 35)
+            s.onActivity { a ->
+                val title = a.glassScene.chrome.findViewWithTag<View>("page_classic_title")
+                val at = IntArray(2)
+                title.getLocationOnScreen(at)
+                assertEquals(headerY, at[1])
+                a.root.findViewWithTag<InsetScrollView>("page_scroll").scrollTo(0, 0)
+            }
+            shot("classic-title-restored")
+            return@launch
+        }
         var before = 0f to 0f
         s.onActivity { a ->
             val scroll = a.root.findViewWithTag<InsetScrollView>("page_scroll")
@@ -653,7 +684,10 @@ class MotionDeviceTest {
         }
         drag(240f)
         s.onActivity {
-            assertTrue(scroll.getChildAt(0).translationY > 0)
+            if (BuildConfig.CLASSIC_SCROLL) {
+                assertEquals(0f, scroll.getChildAt(0).translationY, 0f)
+                assertEquals(View.OVER_SCROLL_IF_CONTENT_SCROLLS, scroll.overScrollMode)
+            } else assertTrue(scroll.getChildAt(0).translationY > 0)
             assertEquals(1f, scroll.getChildAt(0).scaleY, 0f)
         }
         release()
@@ -665,7 +699,10 @@ class MotionDeviceTest {
         inst.waitForIdleSync()
         s.onActivity { scroll.scrollTo(0, 10000) }
         drag(-240f)
-        s.onActivity { assertTrue(scroll.getChildAt(0).translationY < 0) }
+        s.onActivity {
+            if (BuildConfig.CLASSIC_SCROLL) assertEquals(0f, scroll.getChildAt(0).translationY, 0f)
+            else assertTrue(scroll.getChildAt(0).translationY < 0)
+        }
         release()
         s.onActivity {
             assertEquals(0f, scroll.getChildAt(0).translationY, .5f)

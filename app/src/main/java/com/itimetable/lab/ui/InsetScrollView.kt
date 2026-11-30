@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.ScrollView
+import com.itimetable.lab.BuildConfig
 import com.itimetable.lab.domain.ScrollDynamics
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -15,23 +16,29 @@ import kotlin.math.roundToInt
 internal open class InsetScrollView(context: Context) : ScrollView(context) {
     init {
         isSmoothScrollingEnabled = true
-        overScrollMode = View.OVER_SCROLL_NEVER
-        isVerticalScrollBarEnabled = true
-        scrollBarSize = context.dp(2)
-        scrollBarDefaultDelayBeforeFade = 500
-        scrollBarFadeDuration = 180
-        isScrollContainer = true
-        scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
-        isNestedScrollingEnabled = false
         isHorizontalFadingEdgeEnabled = false
         isVerticalFadingEdgeEnabled = false
+        if (BuildConfig.CLASSIC_SCROLL) {
+            // First 2.0.0 (821bd95): platform inertia and platform edge handling.
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = false
+        } else {
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = true
+            scrollBarSize = context.dp(2)
+            scrollBarDefaultDelayBeforeFade = 500
+            scrollBarFadeDuration = 180
+            isScrollContainer = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+            isNestedScrollingEnabled = false
+        }
     }
 
     var onOffsetChanged: ((Int) -> Unit)? = null
     var contentClipTop: Int = 0
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (contentClipTop <= 0) {
+        if (BuildConfig.CLASSIC_SCROLL || contentClipTop <= 0) {
             super.dispatchDraw(canvas)
             return
         }
@@ -85,6 +92,10 @@ internal open class InsetScrollView(context: Context) : ScrollView(context) {
 
     override fun fling(velocityY: Int) {
         keepGesture()
+        if (BuildConfig.CLASSIC_SCROLL) {
+            super.fling(velocityY)
+            return
+        }
         if (rawEdge != 0f) {
             releaseEdge()
             return
@@ -96,6 +107,10 @@ internal open class InsetScrollView(context: Context) : ScrollView(context) {
     }
 
     override fun computeScroll() {
+        if (BuildConfig.CLASSIC_SCROLL) {
+            super.computeScroll()
+            return
+        }
         val now = SystemClock.uptimeMillis()
         if (velocity != 0f || springFrom != 0f) keepGesture()
         if (velocity != 0f) {
@@ -125,6 +140,7 @@ internal open class InsetScrollView(context: Context) : ScrollView(context) {
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (BuildConfig.CLASSIC_SCROLL) return super.onInterceptTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             downX = event.x
             downY = event.y
@@ -160,6 +176,8 @@ internal open class InsetScrollView(context: Context) : ScrollView(context) {
         maxY: Int,
         touch: Boolean,
     ): Boolean {
+        if (BuildConfig.CLASSIC_SCROLL)
+            return super.overScrollBy(dx, dy, sx, sy, rx, ry, maxX, maxY, touch)
         if (touch && !reducedMotion) {
             var remaining = dy
             if (rawEdge != 0f) {
@@ -182,6 +200,10 @@ internal open class InsetScrollView(context: Context) : ScrollView(context) {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (BuildConfig.CLASSIC_SCROLL) {
+            if (event.actionMasked == MotionEvent.ACTION_MOVE) keepGesture()
+            return super.dispatchTouchEvent(event)
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             stopTap = velocity != 0f || springFrom != 0f
             velocity = 0f

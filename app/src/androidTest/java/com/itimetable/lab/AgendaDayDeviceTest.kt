@@ -45,9 +45,24 @@ class AgendaDayDeviceTest {
     private val folder
         get() = File(context.getExternalFilesDir(null), "agenda-day-acceptance").apply { mkdirs() }
 
+    private val checkpoint
+        get() = File(context.cacheDir, "agenda-day-recovery.json")
+
     @Before
     fun setup() = runBlocking {
         repo.initialize()
+        if (checkpoint.exists()) {
+            val old =
+                repo.gson.fromJson<Map<String, String>>(
+                    checkpoint.readText(),
+                    object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type,
+                )
+            keys.forEach { k -> old[k]?.let { repo.setting(k, it) } ?: repo.removeSetting(k) }
+        }
+        val testHost = AppWidgetHost(context, 210026)
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            testHost.appWidgetIds.forEach { repo.removeSettingsWithPrefix("widget.$it.") }
+        testHost.deleteHost()
         // Restore only records made by an interrupted run of this class.
         repo.dao
             .agendaEvents()
@@ -57,6 +72,7 @@ class AgendaDayDeviceTest {
             }
             .forEach { repo.dao.deleteAgendaEvent(it.id) }
         prefs = repo.settings().filterKeys { it in keys }
+        checkpoint.writeText(repo.gson.toJson(prefs))
         idle = Configurator.getInstance().waitForIdleTimeout
         Configurator.getInstance().waitForIdleTimeout = 100
         repo.setting(AgendaDayLayout.SHOW_COMPLETED, "false")
@@ -124,6 +140,7 @@ class AgendaDayDeviceTest {
             .filter { it.id in owned || it.details.title == "${prefix}快速新增" }
             .forEach { repo.dao.deleteAgendaEvent(it.id) }
         keys.forEach { k -> prefs[k]?.let { repo.setting(k, it) } ?: repo.removeSetting(k) }
+        checkpoint.delete()
         SystemRefresh.update(context)
         Configurator.getInstance().waitForIdleTimeout = idle
     }
@@ -326,7 +343,14 @@ class AgendaDayDeviceTest {
         inst.runOnMainSync {
             assertTrue(
                 all(first.window.decorView).filterIsInstance<TextView>().any {
-                    it.contentDescription == "开始日期" && it.text.toString().contains(date.toString())
+                    it.contentDescription == "开始日期 日期选择" &&
+                        it.text
+                            .toString()
+                            .contains(
+                                date.format(
+                                    java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d")
+                                )
+                            )
                 }
             )
         }
@@ -489,5 +513,143 @@ class AgendaDayDeviceTest {
         }
         assertNotNull(runBlocking { repo.dao.agendaCompletion(done, date.toString()) })
         shot("day-settings")
+    }
+
+    private fun pickerNodes(): List<View> {
+        var views = emptyList<View>()
+        val read = {
+            views =
+                android.view.inspector.WindowInspector.getGlobalWindowViews().flatMap { all(it) }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) read() else inst.runOnMainSync { read() }
+        return views
+    }
+
+    private fun openDesktopEditor(): QuickAgendaActivity {
+        device.pressHome()
+        val a =
+            inst.startActivitySync(
+                Intent(context, QuickAgendaActivity::class.java)
+                    .putExtra("agendaDate", date.toString())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as QuickAgendaActivity
+        await("Desktop form ready") { device.findObject(By.desc("开始日期 日期选择")) != null }
+        return quick() ?: a
+    }
+
+    @Test
+    fun dateCapsulesUseCompactCalendarAndSupportMonthWheels() {
+        openDesktopEditor()
+        device.findObject(By.desc("开始日期 日期选择")).click()
+        await("Shared compact calendar opened") { device.findObject(By.desc("切换年月")) != null }
+        assertTrue(pickerNodes().none { it is DatePicker || it is TimePicker })
+        device.findObject(By.desc("切换年月")).click()
+        await("Year and month wheels opened") {
+            pickerNodes().filterIsInstance<IosWheel>().size == 2
+        }
+        inst.runOnMainSync {
+            val month = pickerNodes().filterIsInstance<IosWheel>().single { it.label == "选择月份" }
+            month.setValue(date.monthValue)
+        }
+        device.findObject(By.desc("完成年月选择")).click()
+        device.findObject(By.desc("下个月")).click()
+        val chosen = date.withDayOfMonth(1).plusMonths(1)
+        await("Next month is visible") { device.findObject(By.desc("选择日期 $chosen")) != null }
+        shot("desktop-date-calendar")
+        device.findObject(By.desc("选择日期 $chosen")).click()
+        await("Date capsule updated") {
+            device.findObject(By.desc("开始日期 日期选择"))?.text ==
+                chosen.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d"))
+        }
+        assertEquals(
+            chosen.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d")),
+            device.findObject(By.desc("结束日期 日期选择")).text,
+        )
+        device.findObject(By.desc("取消新建日程")).click()
+        await("Confirm draft discard") { device.findObject(By.text("放弃")) != null }
+        device.findObject(By.text("放弃")).click()
+        await("Date edit discarded") { quick() == null }
+    }
+
+    @Test
+    fun timeWheelsFollowGestureAndCommitOnlyConfirmedValues() {
+        openDesktopEditor()
+        val before = device.findObject(By.desc("开始时间 时间选择")).text
+        device.findObject(By.desc("开始时间 时间选择")).click()
+        await("Native app wheels opened") {
+            pickerNodes().filterIsInstance<IosWheel>().any { it.label == "小时" }
+        }
+        assertTrue(pickerNodes().none { it is TimePicker })
+        var original = 0
+        inst.runOnMainSync {
+            original = pickerNodes().filterIsInstance<IosWheel>().single { it.label == "小时" }.value
+        }
+        val wheel = device.findObject(By.desc("小时"))
+        wheel.swipe(if (original == 23) Direction.DOWN else Direction.UP, .45f)
+        await("Hour wheel responds to a real swipe") {
+            pickerNodes().filterIsInstance<IosWheel>().single { it.label == "小时" }.value != original
+        }
+        device.findObject(By.desc("取消时间选择")).click()
+        assertEquals(before, device.findObject(By.desc("开始时间 时间选择")).text)
+        for ((name, hour) in listOf("开始" to 11, "结束" to 12)) {
+            device.findObject(By.desc(name + "时间 时间选择")).click()
+            await("Time wheels visible") { pickerNodes().filterIsInstance<IosWheel>().size == 2 }
+            val wheels = pickerNodes().filterIsInstance<IosWheel>()
+            inst.runOnMainSync {
+                wheels.single { it.label == "小时" }.setValue(hour)
+                wheels.single { it.label == "分钟" }.setValue(35)
+            }
+            shot("desktop-time-wheel-$name")
+            await("Time confirmation is fully visible") {
+                val button = device.findObject(By.desc("完成时间选择")) ?: return@await false
+                val bounds = button.visibleBounds
+                bounds.height() >= context.dp(40) && bounds.bottom <= device.displayHeight
+            }
+            device.findObject(By.desc("完成时间选择")).click()
+            await("Time committed") {
+                device.findObject(By.desc(name + "时间 时间选择"))?.text == "$hour:35"
+            }
+        }
+        device.findObject(By.desc("日程名称")).text = "${prefix}快速新增"
+        device.findObject(By.text("添加日程")).click()
+        await("Desktop save complete") { quick() == null }
+        val d = runBlocking {
+            repo.dao.agendaEvents().single { it.details.title == "${prefix}快速新增" }.details
+        }
+        assertEquals("11:35", d.startTime)
+        assertEquals("12:35", d.endTime)
+    }
+
+    @Test
+    fun allDayHidesTimeCapsulesAndPickerDismissKeepsDraft() {
+        runBlocking { repo.setting("theme", "深色") }
+        val a = openDesktopEditor()
+        assertTrue(a.darkTheme())
+        device.findObject(By.desc("日程名称")).text = "${prefix}不保存"
+        device.findObject(By.desc("开始日期 日期选择")).click()
+        await("Calendar visible") { device.findObject(By.desc("切换年月")) != null }
+        device.pressBack()
+        await("Calendar closed") { device.findObject(By.desc("切换年月")) == null }
+        assertNotNull(device.findObject(By.text("${prefix}不保存")))
+        device.findObject(By.desc("开始时间 时间选择")).click()
+        await("Dark time wheels visible") { pickerNodes().filterIsInstance<IosWheel>().size == 2 }
+        shot("desktop-time-dark")
+        device.findObject(By.desc("取消时间选择")).click()
+        inst.runOnMainSync {
+            all(a.window.decorView)
+                .filterIsInstance<IosToggle>()
+                .single { it.contentDescription == "全天" }
+                .performClick()
+        }
+        await("All day removes time controls") {
+            device.findObject(By.desc("开始时间 时间选择")) == null &&
+                device.findObject(By.desc("结束时间 时间选择")) == null
+        }
+        assertNotNull(device.findObject(By.desc("开始日期 日期选择")))
+        shot("desktop-all-day")
+        device.findObject(By.desc("取消新建日程")).click()
+        await("Confirm draft discard") { device.findObject(By.text("放弃")) != null }
+        device.findObject(By.text("放弃")).click()
+        await("All day draft discarded") { quick() == null }
     }
 }

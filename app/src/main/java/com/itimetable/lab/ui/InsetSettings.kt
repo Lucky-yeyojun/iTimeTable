@@ -54,6 +54,8 @@ internal fun MainActivity.insetPage(
     subtitle: String? = null,
     chrome: PageChromeOptions = PageChromeOptions(largeTitle = screen == "settings"),
 ): LinearLayout {
+    if (com.itimetable.lab.BuildConfig.CLASSIC_SCROLL)
+        return classicInsetPage(title, action, onAction, subtitle)
     root.setBackgroundColor(pageColor())
     val largeTitle = chrome.largeTitle
     val navHeight = dp(chrome.navigationHeightDp + if (subtitle == null) 0 else 8)

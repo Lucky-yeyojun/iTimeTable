@@ -12,8 +12,10 @@ import android.widget.ListView
 internal class InsetListView(context: Context) : ListView(context) {
     init {
         tag = "page_list"
-        setFriction(ViewConfiguration.getScrollFriction() * .8f)
-        isScrollingCacheEnabled = false
+        if (!com.itimetable.lab.BuildConfig.CLASSIC_SCROLL) {
+            setFriction(ViewConfiguration.getScrollFriction() * .8f)
+            isScrollingCacheEnabled = false
+        }
         isSmoothScrollbarEnabled = true
         setOnScrollListener(
             object : AbsListView.OnScrollListener {
@@ -38,7 +40,9 @@ internal class InsetListView(context: Context) : ListView(context) {
 /** Horizontal selection strips retain native direction locking and accessibility. */
 internal class InsetHorizontalScrollView(context: Context) : HorizontalScrollView(context) {
     init {
-        overScrollMode = View.OVER_SCROLL_NEVER
+        overScrollMode =
+            if (com.itimetable.lab.BuildConfig.CLASSIC_SCROLL) View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            else View.OVER_SCROLL_NEVER
         isSmoothScrollingEnabled = true
     }
 

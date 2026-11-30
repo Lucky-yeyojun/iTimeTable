@@ -222,6 +222,7 @@ internal fun MainActivity.showAbout() {
     )
     body.section("版本")
     body.setting(getString(com.itimetable.lab.R.string.app_name), value = BuildConfig.VERSION_NAME)
+    body.setting("滑动体验", value = if (BuildConfig.CLASSIC_SCROLL) "Classic" else "Current")
     body.setting("GitHub 项目", value = "Lucky-yeyojun/iTimeTable") {
         startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lucky-yeyojun/iTimeTable"))
