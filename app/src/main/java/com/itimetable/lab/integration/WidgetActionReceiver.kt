@@ -14,6 +14,23 @@ class WidgetActionReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val id = intent.getIntExtra("widgetId", -1)
+                    val provider =
+                        android.appwidget.AppWidgetManager.getInstance(context)
+                            .getAppWidgetInfo(id)
+                            ?.provider
+                            ?.className
+                            ?.substringAfterLast('.')
+                    if (id >= 0 && provider == "AgendaWeekWidget") {
+                        val repo = (context.applicationContext as LabApplication).repository
+                        val offset = repo.settings()["widget.$id.weekOffset"]?.toIntOrNull() ?: 0
+                        val delta = intent.getIntExtra("weekDelta", 0).coerceIn(-1, 1)
+                        repo.setting(
+                            "widget.$id.weekOffset",
+                            (if (delta == 0) 0 else (offset + delta).coerceIn(-520, 520)).toString(),
+                        )
+                        SystemRefresh.update(context, reminders = false)
+                        return@launch
+                    }
                     if (
                         id < 0 ||
                             android.appwidget.AppWidgetManager.getInstance(context)
@@ -47,7 +64,27 @@ class WidgetActionReceiver : BroadcastReceiver() {
             }
             return
         }
-        if (intent.hasExtra("eventId"))
+        if (intent.hasExtra("agendaDate")) {
+            val date =
+                runCatching { java.time.LocalDate.parse(intent.getStringExtra("agendaDate")) }
+                    .getOrNull() ?: return
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                    .putExtra("agendaEventId", 0L)
+                    .putExtra(
+                        "agendaStart",
+                        date
+                            .atStartOfDay(java.time.ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli(),
+                    )
+            )
+        } else if (intent.hasExtra("eventId"))
             context.sendBroadcast(
                 Intent(context, AgendaCompletionReceiver::class.java)
                     .putExtra("eventId", intent.getLongExtra("eventId", -1))

@@ -40,3 +40,11 @@ The eight existing release pages now use English titles and user-facing English 
 
 Reference for reader-focused organization: [LocalSend releases](https://github.com/localsend/localsend/releases).
 Official release management: [GitHub documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+
+## Current interaction candidate
+
+The current local candidate is **2.0.0 Build 25**, versionCode **25**, database **6**. It remains on the existing 2.0 development branch and pull request; it is not a new public Release. Keep `v1.6.3` selected as the latest stable release.
+
+The complete local delivery is in `../../artifacts/releases/2.0.0-build25/`. Its `verification.json` identifies the reviewed source revision, signature and device evidence. The signed APK SHA-256 is `f1367710391819660363d078fc0c6b342059b107b093a5a35d7260ab9b2a9fb2`. The corresponding source archive has a separate checksum. This complete folder is for local recovery and review; only the APK and APK-only `SHA256SUMS.txt` belong in a future public Release.
+
+For this candidate, read `docs/VALIDATION-2.0.0-build25.md` and `docs/INTERACTION_DESIGN.md`. Wallpaper framing adds optional Style JSON fields without a database migration. Preserve the maintainer certificate and use data-preserving replacement. Additional widget glass styling is deferred; the weekly agenda grid is included.

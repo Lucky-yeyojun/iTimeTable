@@ -98,7 +98,7 @@ internal class SwipeAgendaCard(
         ViewCompat.replaceAccessibilityAction(
             this,
             AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_DISMISS,
-            "删除此条已完成日程",
+            "删除这一次日程",
         ) { _, _ ->
             remove()
             true
@@ -111,6 +111,7 @@ internal class SwipeAgendaCard(
                 startX = event.x
                 startY = event.y
                 swiping = false
+                surface.animate().cancel()
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - startX

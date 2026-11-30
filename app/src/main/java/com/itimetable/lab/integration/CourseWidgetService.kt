@@ -44,14 +44,15 @@ class CourseWidgetService : RemoteViewsService() {
     ) : RemoteViewsFactory {
         private var rows = emptyList<Row>()
         private var weekly: WeekWidgetRenderer? = null
+        private var agendaWeekly: AgendaWeekRenderer? = null
         private var agendaRows = false
         private var tableId = 0L
         private var dark = false
         private var look = com.itimetable.lab.domain.Style()
 
-        override fun onCreate() {
-            onDataSetChanged()
-        }
+        // RemoteViewsService calls this while binding on the main thread. Database
+        // initialization belongs in onDataSetChanged, invoked on the factory Binder thread.
+        override fun onCreate() = Unit
 
         override fun onDataSetChanged() {
             rows =
@@ -79,6 +80,38 @@ class CourseWidgetService : RemoteViewsService() {
                                 AgendaWeekWidget::class.java.name,
                             )
                     agendaRows = agenda
+                    agendaWeekly =
+                        if (provider?.className?.substringAfterLast('.') == "AgendaWeekWidget") {
+                            val options =
+                                AppWidgetManager.getInstance(this@CourseWidgetService)
+                                    .getAppWidgetOptions(widgetId)
+                            val offset =
+                                (snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
+                                        ?: 0)
+                                    .coerceIn(-520, 520)
+                            AgendaWeekRenderer(
+                                snapshot,
+                                Rules.monday(baseDate).plusWeeks(offset.toLong()),
+                                dark,
+                                exactWidth.takeIf { it > 0 }
+                                    ?: (WeekWidgetAppearance.width(
+                                        this@CourseWidgetService,
+                                        options,
+                                    ) - 16),
+                                exactHeight.takeIf { it > 0 }
+                                    ?: WeekWidgetAppearance.bodyHeight(
+                                        WeekWidgetAppearance.height(
+                                            this@CourseWidgetService,
+                                            options,
+                                        )
+                                    ),
+                                baseDate,
+                            )
+                        } else null
+                    if (agendaWeekly != null) {
+                        weekly = null
+                        return@runBlocking emptyList<Row>()
+                    }
                     if (!agenda) look = WidgetStyles.get(snapshot.settings, "courseDay")
                     val isWeek =
                         provider?.className?.substringAfterLast('.') ==
@@ -89,7 +122,8 @@ class CourseWidgetService : RemoteViewsService() {
                             dark = WeekWidgetAppearance.dark(this@CourseWidgetService, snapshot)
                             val week =
                                 com.itimetable.lab.domain.WeekWidgetLayout.week(
-                                    if (batches.any { !it.mondayConfirmed }) 1 else Rules.week(table.startDate, baseDate),
+                                    if (batches.any { !it.mondayConfirmed }) 1
+                                    else Rules.week(table.startDate, baseDate),
                                     snapshot.settings["widget.$widgetId.weekOffset"]?.toIntOrNull()
                                         ?: 0,
                                     table.maxWeek,
@@ -128,7 +162,8 @@ class CourseWidgetService : RemoteViewsService() {
                             )
                         } else null
                     if (isWeek) return@runBlocking emptyList<Row>()
-                    if (!agenda && batches.any { !it.mondayConfirmed }) return@runBlocking emptyList<Row>()
+                    if (!agenda && batches.any { !it.mondayConfirmed })
+                        return@runBlocking emptyList<Row>()
                     val agendaWeek = provider?.className == AgendaWeekWidget::class.java.name
                     val next =
                         provider?.className?.substringAfterLast('.') ==
@@ -262,6 +297,22 @@ class CourseWidgetService : RemoteViewsService() {
         }
 
         override fun getViewAt(position: Int): RemoteViews {
+            agendaWeekly?.let { renderer ->
+                return RemoteViews(packageName, R.layout.widget_agenda_week_row).apply {
+                    setImageViewBitmap(R.id.widget_week_row, renderer.row(position))
+                    AgendaWeekWidgets.dayViews.forEachIndexed { day, view ->
+                        setContentDescription(view, renderer.description(position, day))
+                        setOnClickFillInIntent(
+                            view,
+                            Intent()
+                                .putExtra(
+                                    "agendaDate",
+                                    renderer.monday.plusDays(day.toLong()).toString(),
+                                ),
+                        )
+                    }
+                }
+            }
             weekly?.let { renderer ->
                 return RemoteViews(packageName, R.layout.widget_week_row).apply {
                     setImageViewBitmap(R.id.widget_week_row, renderer.row(position))
@@ -372,7 +423,7 @@ class CourseWidgetService : RemoteViewsService() {
                 }
         }
 
-        override fun getCount() = weekly?.count ?: rows.size
+        override fun getCount() = agendaWeekly?.count ?: weekly?.count ?: rows.size
 
         override fun getItemId(position: Int) = position.toLong()
 
@@ -380,7 +431,9 @@ class CourseWidgetService : RemoteViewsService() {
 
         override fun hasStableIds() = false
 
-        override fun getLoadingView(): RemoteViews? = null
+        override fun getLoadingView(): RemoteViews? =
+            if (agendaWeekly != null) RemoteViews(packageName, R.layout.widget_agenda_loading)
+            else null
 
         override fun onDestroy() {
             rows = emptyList()

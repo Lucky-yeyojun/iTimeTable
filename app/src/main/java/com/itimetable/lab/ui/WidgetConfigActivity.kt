@@ -60,6 +60,13 @@ class WidgetConfigActivity : AppCompatActivity() {
                 ImageView(this@WidgetConfigActivity).apply {
                     if (choice.provider == WeekWidget::class.java)
                         setImageBitmap(Widgets.render(data, 0))
+                    else if (
+                        choice.provider ==
+                            com.itimetable.lab.integration.AgendaWeekWidget::class.java
+                    )
+                        setImageBitmap(
+                            com.itimetable.lab.integration.AgendaWeekWidgets.preview(data)
+                        )
                     else setImageResource(choice.preview)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     contentDescription = choice.label + "示例预览"
@@ -196,7 +203,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 column().apply {
                     setBackgroundColor(pageColor())
                     addView(
-                        ScrollView(this@WidgetConfigActivity).apply {
+                        InsetScrollView(this@WidgetConfigActivity).apply {
                             isFillViewport = true
                             addView(body)
                         },

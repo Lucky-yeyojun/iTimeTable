@@ -39,7 +39,14 @@ internal fun MainActivity.showSmartImport() {
     val source = aiCard(body)
     val shortcuts = row()
     shortcuts.addView(
-        aiAction("选择截图") { chooseSmartImage.launch(arrayOf("image/*")) }
+        aiAction("选择截图") {
+                chooseSmartImage.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+                            .ImageOnly
+                    )
+                )
+            }
             .apply { isEnabled = !state.busy },
         LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(8) },
     )
@@ -57,7 +64,15 @@ internal fun MainActivity.showSmartImport() {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = "待识别的课表截图"
                 isEnabled = !state.busy
-                setOnClickListener { chooseSmartImage.launch(arrayOf("image/*")) }
+                setOnClickListener {
+                    chooseSmartImage.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts
+                                .PickVisualMedia
+                                .ImageOnly
+                        )
+                    )
+                }
             },
             LinearLayout.LayoutParams(-1, dp(190)),
         )

@@ -32,6 +32,9 @@ data class Style(
     var itemCenterHorizontal: Boolean = true,
     var itemCenterVertical: Boolean = true,
     var background: String = "#FFFFFF",
+    var wallpaperX: Float = .5f,
+    var wallpaperY: Float = .5f,
+    var wallpaperZoom: Float = 1f,
 )
 
 /** Only these card parameters change when applying the recommended appearance. */

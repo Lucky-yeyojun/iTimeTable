@@ -76,6 +76,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
     internal var themeSheet: BottomSheetDialog? = null
+    internal var wallpaperSheet: BottomSheetDialog? = null
+    internal var wallpaperLoading = false
+    internal var preservingWallpaperDraft = false
     internal var themePickerOpen = false
     internal var themeRefresh: (() -> Unit)? = null
     internal val wallpaperLoader by lazy { WallpaperLoader(this) }
@@ -88,33 +91,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val scrollPositions = mutableMapOf<String, Int>()
+    private val listScrollStates = mutableMapOf<String, android.os.Parcelable>()
     internal val chooseFile =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) readImport(uri)
-        }
+        registerForActivityResult(ImportDocument()) { uri -> if (uri != null) readImport(uri) }
     internal val chooseSmartImage =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) readSmartImage(uri)
         }
     internal val chooseSmartFile =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) readSmartFile(uri)
-        }
+        registerForActivityResult(ImportDocument()) { uri -> if (uri != null) readSmartFile(uri) }
     internal val chooseBackground =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
-                wallpaperLoader.evict(uri.toString())
-                runCatching {
-                    contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-                saveStyle { background = uri.toString() }
+                editWallpaper(uri)
             }
         }
     internal val chooseEmptyImage =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 runCatching {
                     contentResolver.takePersistableUriPermission(
@@ -126,9 +119,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     internal val createFile =
-        registerForActivityResult(
-            ActivityResultContracts.CreateDocument("application/octet-stream")
-        ) { uri ->
+        registerForActivityResult(ExportDocument()) { uri ->
             if (uri != null)
                 runCatching {
                         (contentResolver.openOutputStream(uri) ?: error("无法写入所选文件")).use {
@@ -147,6 +138,10 @@ class MainActivity : AppCompatActivity() {
         configureContinuousWindow()
         savedInstanceState?.let {
             screen = it.getString("screen", "schedule")
+            it.getString("wallpaperEdit")?.let { json ->
+                vm.wallpaperEdit =
+                    runCatching { Gson().fromJson(json, WallpaperEdit::class.java) }.getOrNull()
+            }
             selectedWeek = it.getInt("week", 0)
             selectedDate =
                 it.getString("selectedDate")?.let { value ->
@@ -286,7 +281,11 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.intelligence.updates.collect {
-                    if (::data.isInitialized && screen in listOf("smartImport", "smartReview", "assistant", "aiSettings")) {
+                    if (
+                        ::data.isInitialized &&
+                            screen in
+                                listOf("smartImport", "smartReview", "assistant", "aiSettings")
+                    ) {
                         if (screen == "smartImport" && vm.intelligence.showReview) {
                             vm.intelligence.showReview = false
                             navigate("smartReview")
@@ -349,11 +348,15 @@ class MainActivity : AppCompatActivity() {
         out.putString("schoolType", schoolType)
         out.putString("widgetStyleKind", widgetStyleKind)
         out.putString("pendingFilename", pendingFilename)
+        vm.wallpaperEdit?.let { out.putString("wallpaperEdit", Gson().toJson(it)) }
         if (pendingExport.isNotBlank())
             java.io.File(cacheDir, "pending-export.txt").writeText(pendingExport)
     }
 
     override fun onDestroy() {
+        preservingWallpaperDraft = !isFinishing
+        wallpaperSheet?.dismiss()
+        wallpaperSheet = null
         datePopover?.dismiss()
         datePopover = null
         agendaSheet?.setOnDismissListener(null)
@@ -506,6 +509,9 @@ class MainActivity : AppCompatActivity() {
         if (renderedScreen.isNotBlank())
             scrollPositions[renderedScreen] =
                 (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.scrollY ?: 0
+        (root.findViewWithTag<View>("page_list") as? ListView)?.onSaveInstanceState()?.let {
+            listScrollStates[renderedScreen] = it
+        }
         val oldScroll = scrollPositions[screen] ?: 0
         if (renderedScreen == "agenda" && screen == "agenda") captureAgendaPositions()
         else {
@@ -571,10 +577,16 @@ class MainActivity : AppCompatActivity() {
         localizeTree(root)
         updateGlassDock()
         if (themePickerOpen) showThemePicker()
+        if (vm.wallpaperEdit != null) resumeWallpaperEditor()
         if (oldScroll > 0)
             (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.post {
                 (root.findViewWithTag<View>("page_scroll") as? ScrollView)?.scrollTo(0, oldScroll)
             }
+        listScrollStates[screen]?.let { state ->
+            (root.findViewWithTag<View>("page_list") as? ListView)?.let { list ->
+                list.post { list.onRestoreInstanceState(state) }
+            }
+        }
     }
 
     internal fun page(

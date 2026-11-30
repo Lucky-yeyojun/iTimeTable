@@ -111,7 +111,7 @@ internal fun MainActivity.showReferenceMore() {
         tableRow.addView(tile, LinearLayout.LayoutParams(dp(64), dp(72)))
     }
     body.addView(
-        HorizontalScrollView(this).apply {
+        InsetHorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(tableRow)
         },
