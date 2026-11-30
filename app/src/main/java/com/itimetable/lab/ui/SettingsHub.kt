@@ -6,6 +6,14 @@ import com.itimetable.lab.R
 
 internal fun MainActivity.showSettings() {
     val body = insetPage("设置")
+    val content = column().apply { tag = "settings_content" }
+    body.addView(content, LinearLayout.LayoutParams(-1, -2))
+    body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, dp(90))
+    populateSettings(content)
+    if (settingsQuery.isNotBlank()) updateSettingsSearchResults()
+}
+
+internal fun MainActivity.populateSettings(body: LinearLayout) {
     body.section("课表")
     body.insetEntry("当前课表", R.drawable.ic_twotone_event_note_24, data.table.name) {
         navigate("tableSettings")

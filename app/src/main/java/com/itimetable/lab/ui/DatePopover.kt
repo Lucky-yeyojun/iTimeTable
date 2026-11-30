@@ -19,9 +19,19 @@ internal fun MainActivity.datePill(
 ): TextView =
     text(selected.format(DateTimeFormatter.ofPattern("yyyy年M月d日")), 14f, IOS_ACCENT).apply {
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(8), dp(12), dp(8))
+        minHeight = dp(48)
         background =
-            rounded(if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(), dp(18).toFloat())
+            android.graphics.drawable.InsetDrawable(
+                rounded(
+                    if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(),
+                    dp(11).toFloat(),
+                ),
+                0,
+                dp(8),
+                0,
+                dp(8),
+            )
+        setPadding(dp(10), 0, dp(10), 0)
         contentDescription = description
         setOnClickListener { showDatePopover(this, selected, chosen) }
     }
@@ -32,7 +42,8 @@ internal fun LinearLayout.dateSetting(
     action: (LocalDate) -> Unit,
 ) {
     val owner = context as MainActivity
-    val row = setting(title)
+    val row =
+        setting(title).apply { setPadding(paddingLeft, context.dp(2), paddingRight, context.dp(2)) }
     val pill = owner.datePill(selected, "$title 日期选择", action)
     row.addView(pill)
     row.setOnClickListener { pill.performClick() }
@@ -44,7 +55,7 @@ internal fun MainActivity.showDatePopover(
     action: (LocalDate) -> Unit,
 ) {
     datePopover?.dismiss()
-    val popup = calendarPopover(anchor, selected, glassScene, action)
+    val popup = calendarPopover(anchor, selected, if (glassEnabled()) glassScene else null, action)
     datePopover = popup
     popup.setOnDismissListener { if (datePopover === popup) datePopover = null }
 }
@@ -63,23 +74,8 @@ internal fun AppCompatActivity.calendarPopover(
             .coerceAtLeast(dp(230))
     var month = YearMonth.from(selected)
     var choosingMonth = false
-    val panel: FrameLayout =
-        if (scene != null)
-            GlassPanel(this, scene, 28).apply {
-                adaptsToBackdrop = false
-                pressFeedbackEnabled = false
-            }
-        else FrameLayout(this)
-    val body =
-        column().apply {
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            background =
-                rounded(
-                    if (scene == null) (if (darkTheme()) 0xff262730.toInt() else 0xfffafafd.toInt())
-                    else (if (darkTheme()) 0xf5262730.toInt() else 0xfafafafd.toInt()),
-                    dp(28).toFloat(),
-                )
-        }
+    val panel = surfacePanel(scene, 28)
+    val body = column().apply { setPadding(dp(14), dp(12), dp(14), dp(14)) }
     val scroll =
         InsetScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -237,7 +233,7 @@ internal fun AppCompatActivity.calendarPopover(
         resize()
     }
     draw()
-    if (scene == null) {
+    if (this !is MainActivity) {
         showDesktopPopover(popup, anchor)
         return popup
     }

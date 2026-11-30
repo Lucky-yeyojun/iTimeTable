@@ -4,23 +4,25 @@
 
 Use an English ASCII title, such as `iTimeTable 2.1.0`. Keep tags and filenames in ASCII too. Advance the displayed semantic version for delivered changes: patches for fixes, minor versions for compatible features, and major versions for substantial changes. Increment the internal versionCode as well; do not distinguish new deliveries only by appending Build to an unchanged version name. Keep pre-release markers only for actual pre-releases.
 
-Write release notes for people using the app. Review every statement against the version being published. Use short **New**, **Improved** and **Fixed** sections describing visible changes and their benefits. Mention a limitation or upgrade action only when the user needs it. Do not paste development history, test transcripts, workflow steps, internal identifiers or maintainer handoff text into the release description.
+Write concise Chinese release notes for people using the app. Review every statement against the version being published. Use short **新增**, **优化** and **修复** sections describing visible changes and their benefits. Mention a limitation or upgrade action only when the user needs it. Do not paste development history, test transcripts, workflow steps, internal identifiers or maintainer handoff text into the release description.
 
-Upload exactly two manual assets:
+For a single-profile release, upload exactly two manual assets:
 
 - The signed Android APK, named for its version.
 - `SHA256SUMS.txt`, containing the hash and current filename of that APK only.
 
+For an explicitly requested Classic/Current comparison release, upload both signed profile APKs and one checksum file listing those APKs only.
+
 GitHub already supplies source archives from the tag. Do not upload a duplicate source ZIP or attach internal release guides, verification JSON, validation reports or update text files. Keep these records locally or in the relevant repository documentation.
 
-The latest stable release is `v1.6.3`. Version 2.0 is not yet a public release. Do not create duplicate releases or move existing tags as part of routine presentation changes. A separate approval is needed for changes to published history.
+Before the pending publication batch, the latest stable release is `v1.6.3`. The user has authorized publishing the retained, reviewed 2.0 through 2.2 deliveries and updating existing descriptions to Chinese. Verify the remote release list before applying that batch; do not create duplicate releases or move existing tags. Changes to published Git history remain outside this routine publication task.
 
 ## Review before publishing
 
 1. Confirm the APK version, matching source revision and maintainer signature.
 2. Run the relevant logic and static checks. For app changes, install the actual candidate without clearing data on the existing MuMu instance; preserve its resolution and record the scope of device checks.
 3. Run `python scripts/check-publication.py`. This checks current tracked and unignored files plus the current commit message. Use `--history` with a full clone for a separate audit of reachable historical revisions. A clean current tree does not prove clean history.
-4. Review notes for accuracy, English naming, clarity and user relevance. Verify preview images and download links.
+4. Review notes for accuracy, ASCII version naming, Chinese notes, clarity and user relevance. Verify preview images and download links.
 5. Create the release draft with a new tag on the reviewed revision. Upload only the APK and its checksum file.
 6. Verify the download, then publish. Preserve the stable latest selection when publishing an earlier or pre-release version.
 
@@ -36,17 +38,25 @@ Real AI checks require the user to enter their Key on the device. Select `com.it
 
 ## Current publication cleanup
 
-The eight existing release pages now use English titles and user-facing English notes. Each has one APK and one checksum file; APK contents and existing tags are unchanged. Previous extra assets and metadata were backed up locally. Historical naming findings are reported separately and have not been rewritten.
+The eight existing release pages have English titles and one APK plus one checksum file. The pending publication batch updates their user-facing notes to Chinese while preserving attachment bytes and existing tags. Previous extra assets and metadata were backed up locally. Historical naming findings are recorded separately and have not been rewritten.
 
 Reference for reader-focused organization: [LocalSend releases](https://github.com/localsend/localsend/releases).
 Official release management: [GitHub documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
 ## Current candidate
 
-The current comparison candidate is **2.1.1**, versionCode **27**, database **6**. The existing development branch and PR remain in use; main, stable v1.6.3 and existing tags are unchanged. The user publishes Releases.
+The current comparison delivery is **2.2.0**, versionCode **28**, database **6**. Complete both local profile checks and both CI jobs, then integrate the existing development PR and publish the remaining reviewed versions under the user's authorization. Keep existing tags and published APK bytes unchanged.
 
 Build with `-PscrollProfile=classic` for native scrolling and fixed page chrome from the first 2.0.0 source (`821bd95`), or `-PscrollProfile=current` for the 2.1.0 scrolling and title handoff. Default: current. Both include the same desktop date capsules, compact calendar, time wheels and all 2.1.0 features. CI checks both profiles. These are replacement variants of one app: do not uninstall or clear data to compare them.
 
-Local delivery: `../../artifacts/releases/2.1.1/`. APKs are `iTimeTable-2.1.1-Classic.apk` and `iTimeTable-2.1.1-Current.apk`; their hashes are in the APK-only `SHA256SUMS.txt`. The common source archive has a separate checksum. `verification.json` records the source revision, signer and actual checks. Keep these internal records and the source archive local.
+Local delivery: `../../artifacts/releases/2.2.0/`. APKs are `iTimeTable-2.2.0-Classic.apk` and `iTimeTable-2.2.0-Current.apk`; their hashes are in the APK-only `SHA256SUMS.txt`. The common source archive has a separate checksum. `verification.json` records the source revision, signer and actual checks. Keep these internal records and the source archive local.
 
-Choose the intended profile before publishing an APK and its matching checksum, with an English title and short user-facing notes. Do not upload the entire comparison folder. Extra launcher widget glass remains deferred. There is no database migration, new live API request, signing change or desktop cleanup.
+Publish both requested profile APKs with their matching APK-only checksum, an English ASCII title and short Chinese user-facing notes. Do not upload the entire comparison folder. Extra launcher widget glass remains deferred. There is no database migration, new live API request, signing change or desktop cleanup.
+
+Settings now include a bottom search field with live local results and destination navigation. Shared confirmation dialogs, forms and desktop pickers use a soft frosted material without lens distortion, with accessible fallback surfaces. Dark page-back controls and choice labels use a consistent tone; discrete actions use system-respecting haptic feedback. Search indexes setting names only, without sending personal data or making API requests.
+
+Design guidance: [Apple search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields) and [Android window blur APIs](https://developer.android.com/reference/android/view/Window#setBackgroundBlurRadius(int)). These are implementation references; no Apple artwork or source was copied. The added search vector is independently drawn under the project Apache-2.0 license. Existing icon licenses remain in force. Device-specific window blur availability and physical haptic strength require physical-device checks.
+
+Compact form references: [Apple text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields), [Apple layout](https://developer.apple.com/design/human-interface-guidelines/layout), and [Android touch targets](https://support.google.com/accessibility/android/answer/7101858?hl=en). The chosen 12dp group spacing is an app layout token; 32dp visual capsules retain 48dp activation areas.
+
+Implementation example reference: [Apple WWDC25: Build a SwiftUI app with the new design](https://developer.apple.com/videos/play/wwdc2025/323/), including the Landmarks sample and shared material grouping. Used for visual organization only; no sample source, artwork or Apple-only framework was imported into the Android app.

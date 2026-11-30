@@ -10,8 +10,8 @@ android {
         manifestPlaceholders["installationId"] = applicationId!!
         minSdk = 23
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.1.1"
+        versionCode = 28
+        versionName = "2.2.0"
         buildConfigField("boolean", "CLASSIC_SCROLL", (scrollProfile == "classic").toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

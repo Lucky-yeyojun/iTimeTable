@@ -30,7 +30,8 @@ internal class QuickAgendaPickers(private val owner: AppCompatActivity) {
     fun date(anchor: View, value: LocalDate, chosen: (LocalDate) -> Unit) {
         prepare()
         popup =
-            owner.calendarPopover(anchor, value, action = chosen).also { window ->
+            owner.calendarPopover(anchor, value, owner.surfaceScene(), action = chosen).also {
+                window ->
                 window.setOnDismissListener { if (popup === window) popup = null }
             }
     }
@@ -39,35 +40,28 @@ internal class QuickAgendaPickers(private val owner: AppCompatActivity) {
         with(owner) {
             prepare()
             val initial = LocalTime.parse(value)
-            val body =
-                column().apply {
-                    setPadding(dp(16), dp(10), dp(16), dp(14))
-                    background =
-                        rounded(
-                            if (darkTheme()) 0xff262830.toInt() else 0xfffafafd.toInt(),
-                            dp(24).toFloat(),
-                        )
-                }
+            val body = column().apply { setPadding(dp(14), dp(8), dp(14), dp(12)) }
+
             body.addView(
-                text(name, 16f, ink(0xff202128.toInt()), true).apply { gravity = Gravity.CENTER },
+                text(name, 15f, ink(0xff202128.toInt()), true).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-1, dp(40)),
             )
             val hour = IosWheel(this, "小时", 0, 23, initial.hour) { "%02d".format(it) }
             val minute = IosWheel(this, "分钟", 0, 59, initial.minute) { "%02d".format(it) }
             body.addView(
                 row().apply {
-                    addView(hour, LinearLayout.LayoutParams(0, dp(196), 1f))
+                    addView(hour, LinearLayout.LayoutParams(0, dp(176), 1f))
                     addView(
                         text(":", 22f).apply { gravity = Gravity.CENTER },
-                        LinearLayout.LayoutParams(dp(24), dp(196)),
+                        LinearLayout.LayoutParams(dp(24), dp(176)),
                     )
-                    addView(minute, LinearLayout.LayoutParams(0, dp(196), 1f))
+                    addView(minute, LinearLayout.LayoutParams(0, dp(176), 1f))
                 }
             )
             val window =
                 PopupWindow(
-                        body,
-                        minOf(dp(304), resources.displayMetrics.widthPixels - dp(48)),
+                        surfacePanel().apply { addView(body, FrameLayout.LayoutParams(-1, -2)) },
+                        minOf(dp(288), resources.displayMetrics.widthPixels - dp(48)),
                         -2,
                         true,
                     )
@@ -99,6 +93,7 @@ internal class QuickAgendaPickers(private val owner: AppCompatActivity) {
                     setOnClickListener {
                         val selected = LocalTime.of(hour.value, minute.value).toString()
                         window.dismiss()
+                        anchor.actionTick()
                         chosen(selected)
                     }
                 },

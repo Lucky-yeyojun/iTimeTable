@@ -358,6 +358,7 @@ class ScheduleView(
                                     if (node in 1..rows && !GridSelectionRules.occupied(day, node, sessions.map { it.second })) {
                                         creation = GridSelection(day, node, node)
                                         showCreation(true)
+                                        column.selectionTick()
                                     } else clearCreation()
                                 }
                             }
@@ -568,6 +569,7 @@ class ScheduleView(
 
     private fun finishCreation() {
         val value = creation ?: return
+        plus.actionTick()
         clearCreation()
         if (onCreate != null) onCreate.invoke(value) else onSlot(value.day, value.start)
     }

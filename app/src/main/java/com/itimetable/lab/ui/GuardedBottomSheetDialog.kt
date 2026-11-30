@@ -165,12 +165,6 @@ internal class GuardedBottomSheetDialog(context: Context) : BottomSheetDialog(co
                 .show()
         dialog.window?.setDimAmount(.3f)
         confirmation = dialog
-        dialog.window?.setBackgroundDrawable(
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (context.darkTheme()) 0xe82a2b34.toInt() else 0xe8ffffff.toInt())
-                cornerRadius = context.dp(24).toFloat()
-            }
-        )
     }
 
     override fun cancel() {

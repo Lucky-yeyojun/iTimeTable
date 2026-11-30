@@ -19,17 +19,26 @@ fun Context.ink(color: Int): Int {
     if (!darkTheme()) return color
     return when (color) {
         Color.BLACK,
-        0xff232936.toInt(), 0xff263043.toInt(), 0xff374254.toInt(), 0xff364775.toInt(),
+        0xff232936.toInt(),
+        0xff263043.toInt(),
+        0xff374254.toInt(),
+        0xff364775.toInt(),
+        0xff292c34.toInt(),
         0xff202128.toInt(),
         0xff24232b.toInt() -> 0xffe5e2ed.toInt()
         0xff61636e.toInt(),
-        0xff798192.toInt(), 0xff737e91.toInt(), 0xff626d81.toInt(), 0xff838998.toInt(), 0xff546480.toInt(),
+        0xff798192.toInt(),
+        0xff737e91.toInt(),
+        0xff626d81.toInt(),
+        0xff838998.toInt(),
+        0xff546480.toInt(),
         0xff646778.toInt(),
         0xff77767f.toInt(),
         0xff66616d.toInt() -> 0xffc6c4d0.toInt()
         0xff4c609b.toInt() -> 0xffb7c4ff.toInt()
         0xff526bdd.toInt() -> 0xffacbaff.toInt()
-        0xffa76c29.toInt(), 0xffab783a.toInt() -> 0xffe3b77e.toInt()
+        0xffa76c29.toInt(),
+        0xffab783a.toInt() -> 0xffe3b77e.toInt()
         else -> color
     }
 }
@@ -71,10 +80,16 @@ internal fun Context.localizeTree(view: View) {
 }
 
 class LabDialogBuilder(private val owner: Context) :
-    com.google.android.material.dialog.MaterialAlertDialogBuilder(owner) {
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        owner,
+        com.itimetable.lab.R.style.ThemeOverlay_itimetable_GlassDialog,
+    ) {
     override fun create(): androidx.appcompat.app.AlertDialog {
         val dialog = super.create()
-        dialog.setOnShowListener { dialog.window?.decorView?.let { owner.localizeTree(it) } }
+        dialog.setOnShowListener {
+            owner.applyDialogSurface(dialog)
+            dialog.window?.decorView?.let { owner.localizeTree(it) }
+        }
         return dialog
     }
 }

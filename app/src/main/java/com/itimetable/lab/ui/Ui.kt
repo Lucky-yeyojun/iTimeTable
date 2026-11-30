@@ -111,6 +111,10 @@ fun Context.message(title: String, body: String) =
 fun Context.error(error: Throwable) = message("操作未完成", error.message ?: "请检查输入内容")
 
 fun LinearLayout.section(title: String) {
+    if (title.isBlank()) {
+        addView(android.view.View(context), LinearLayout.LayoutParams(-1, context.dp(12)))
+        return
+    }
     addView(
         context
             .text(title, 12f, if (context.darkTheme()) 0xff9b9ca6.toInt() else 0xff85878f.toInt())

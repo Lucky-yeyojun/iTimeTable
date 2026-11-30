@@ -236,6 +236,11 @@ class MotionDeviceTest {
         shot("settings-top")
         var scroll: InsetScrollView? = null
         val frames = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val positions = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val sampled = java.util.concurrent.CountDownLatch(1)
+        var beforeTouch = emptyList<Int>()
+        var stopped = -1
+        var afterTouch = -1
         s.onActivity { a ->
             scroll = a.root.findViewWithTag("page_scroll")
             assertEquals(
@@ -246,33 +251,54 @@ class MotionDeviceTest {
                 { _, metrics, _ -> frames.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION)) },
                 Handler(Looper.getMainLooper()),
             )
-            scroll!!.fling(1800)
+            scroll!!.scrollTo(0, 0)
+            scroll!!.viewTreeObserver.addOnScrollChangedListener { positions.add(scroll!!.scrollY) }
+            scroll!!.fling(3000)
+            // Observe and interrupt on the UI queue: onActivity's idle wait can outlive a native
+            // fling.
+            scroll!!.postDelayed(
+                {
+                    beforeTouch = positions.toList()
+                    val now = SystemClock.uptimeMillis()
+                    val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 180f, 200f, 0)
+                    scroll!!.dispatchTouchEvent(event)
+                    event.recycle()
+                    stopped = scroll!!.scrollY
+                    scroll!!.postDelayed(
+                        {
+                            afterTouch = scroll!!.scrollY
+                            val end = SystemClock.uptimeMillis()
+                            val cancel =
+                                MotionEvent.obtain(
+                                    end,
+                                    end,
+                                    MotionEvent.ACTION_CANCEL,
+                                    180f,
+                                    200f,
+                                    0,
+                                )
+                            scroll!!.dispatchTouchEvent(cancel)
+                            cancel.recycle()
+                            sampled.countDown()
+                        },
+                        160,
+                    )
+                },
+                80,
+            )
         }
-        SystemClock.sleep(180)
-        var first = 0
-        s.onActivity {
-            first = scroll!!.scrollY
-            assertTrue(first > 20)
-        }
-        SystemClock.sleep(160)
-        s.onActivity { assertTrue(scroll!!.scrollY > first) }
+        assertTrue(
+            "Inertia and touch samples completed",
+            sampled.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        )
+        assertTrue("Several actual moving frames: $beforeTouch", beforeTouch.distinct().size >= 2)
+        assertTrue(
+            "Inertia advances continuously: $beforeTouch",
+            beforeTouch.zipWithNext().all { (a, b) -> b >= a },
+        )
+        assertTrue("Fling moved content", stopped > 20)
+        assertEquals("A new touch stops inertia", stopped, afterTouch)
         shot("settings-scrolled")
-        s.onActivity {
-            val now = SystemClock.uptimeMillis()
-            val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 180f, 200f, 0)
-            scroll!!.dispatchTouchEvent(event)
-            event.recycle()
-        }
-        var stopped = 0
-        s.onActivity { stopped = scroll!!.scrollY }
-        SystemClock.sleep(160)
-        s.onActivity {
-            assertEquals(stopped, scroll!!.scrollY)
-            val now = SystemClock.uptimeMillis()
-            val e = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 180f, 200f, 0)
-            scroll!!.dispatchTouchEvent(e)
-            e.recycle()
-        }
         val durations = frames.toList().sorted()
         assertTrue("Animated frames recorded", durations.isNotEmpty())
         File(folder, "scroll-frame-sample.json")
@@ -280,6 +306,9 @@ class MotionDeviceTest {
                 org.json
                     .JSONObject()
                     .put("samples", durations.size)
+                    .put("inertiaPositions", org.json.JSONArray(beforeTouch))
+                    .put("interruptedAt", stopped)
+                    .put("afterTouch", afterTouch)
                     .put("p50Ms", durations[durations.size / 2] / 1e6)
                     .put(
                         "p95Ms",

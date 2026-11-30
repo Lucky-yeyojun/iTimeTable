@@ -31,6 +31,13 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
             invalidate()
         }
 
+    var frosted: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+            invalidateOutline()
+        }
+
     var adaptsToBackdrop = true
     var clipsContentToShape = true
     var pressFeedbackEnabled = true
@@ -53,7 +60,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
             object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radius)
-                    outline.alpha = .45f
+                    outline.alpha = if (frosted) .14f else .45f
                 }
             }
         if (Build.VERSION.SDK_INT >= 28) {
@@ -82,7 +89,7 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         val save = canvas.save()
         canvas.clipPath(clip)
         if (!scene.drawBackdrop(this, canvas)) {
-            val alpha = if (scene.reducedTransparency) 248 else 191
+            val alpha = if (scene.reducedTransparency) 248 else if (frosted) 238 else 191
             paint.color =
                 if (isDark) Color.argb(alpha, 26, 30, 43) else Color.argb(alpha, 246, 249, 255)
             canvas.drawRoundRect(rect, radius, radius, paint)
@@ -90,21 +97,31 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
         drawSelection(canvas)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = resources.displayMetrics.density * .8f
+        if (frosted) {
+            paint.strokeWidth = resources.displayMetrics.density * .5f
+            paint.color = if (isDark) 0x26ffffff else 0x99ffffff.toInt()
+            val inset = paint.strokeWidth / 2
+            canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, paint)
+            paint.style = Paint.Style.FILL
+            canvas.restoreToCount(save)
+            return
+        }
         if (rimShader == null || rimDark != isDark || rimX != lightX) {
-            rimShader = LinearGradient(
-                width * (.25f + lightX * .2f),
-                0f,
-                width * (.75f - lightX * .2f),
-                height.toFloat(),
-                intArrayOf(
-                    if (isDark) 0x88ffffff.toInt() else 0xddffffff.toInt(),
-                    0x18ffffff,
-                    0x66c8dfff,
-                    0x66ffffff,
-                ),
-                floatArrayOf(0f, .45f, .72f, 1f),
-                Shader.TileMode.CLAMP,
-            )
+            rimShader =
+                LinearGradient(
+                    width * (.25f + lightX * .2f),
+                    0f,
+                    width * (.75f - lightX * .2f),
+                    height.toFloat(),
+                    intArrayOf(
+                        if (isDark) 0x88ffffff.toInt() else 0xddffffff.toInt(),
+                        0x18ffffff,
+                        0x66c8dfff,
+                        0x66ffffff,
+                    ),
+                    floatArrayOf(0f, .45f, .72f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
             rimDark = isDark
             rimX = lightX
         }
@@ -130,14 +147,15 @@ internal open class GlassPanel(context: Context, val scene: GlassScene, cornerDp
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (!scene.reducedMotion && width > 0 && height > 0) {
+        if (!frosted && !scene.reducedMotion && width > 0 && height > 0) {
             lightX = (event.x / width * 2 - 1).coerceIn(-1f, 1f)
             lightY = (event.y / height * 2 - 1).coerceIn(-1f, 1f) - .5f
-            if (pressFeedbackEnabled) when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> animatePress(1f)
-                MotionEvent.ACTION_UP,
-                MotionEvent.ACTION_CANCEL -> animatePress(0f)
-            }
+            if (pressFeedbackEnabled)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> animatePress(1f)
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> animatePress(0f)
+                }
             invalidate()
         }
         return super.dispatchTouchEvent(event)

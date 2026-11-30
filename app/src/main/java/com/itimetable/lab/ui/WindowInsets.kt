@@ -39,6 +39,7 @@ internal fun MainActivity.configureContinuousWindow() {
             safe.right,
             maxOf(safe.bottom, keyboardBottomInset),
         )
+        updateSettingsSearchInsets()
         // Relayout only: rebuilding the page here would discard a WebView or an editor draft.
         WindowInsetsCompat.CONSUMED
     }

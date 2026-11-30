@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     internal var keyboardBottomInset = 0
     internal var contentTopInsetDp = 0
     internal var screen = "schedule"
+    internal var settingsQuery = ""
     internal val history = mutableListOf<String>()
     internal var selectedWeek = 0
     internal var selectedDate: LocalDate? = null
@@ -181,6 +182,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     .getOrNull()
                     .orEmpty()
+            settingsQuery = it.getString("settingsQuery", "")
             themePickerOpen = it.getBoolean("themePickerOpen", false)
         }
         onBackPressedDispatcher.addCallback(
@@ -329,6 +331,7 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(out)
         vm.intelligence.saveDraft(applicationContext)
         out.putString("screen", screen)
+        out.putString("settingsQuery", settingsQuery)
         out.putInt("week", selectedWeek)
         out.putString("selectedDate", selectedDate?.toString())
         out.putBoolean("themePickerOpen", themePickerOpen)
@@ -454,6 +457,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun back() {
+        if (closeSettingsSearch()) return
         if (screen == "web" && webView?.canGoBack() == true) {
             webView?.goBack()
             return
@@ -485,6 +489,7 @@ class MainActivity : AppCompatActivity() {
         // Background agenda updates must not recreate an authenticated browser page.
         if (screen == "web" && renderedScreen == "web" && webView?.isAttachedToWindow == true)
             return
+        val keepSettingsFocus = screen == "settings" && glassScene.chrome.findViewWithTag<EditText>("settings_search")?.hasFocus() == true
         datePopover?.dismiss()
         datePopover = null
         if (screen != "agendaEditor") {
@@ -576,6 +581,7 @@ class MainActivity : AppCompatActivity() {
         }
         localizeTree(root)
         updateGlassDock()
+        addSettingsSearch(keepSettingsFocus)
         if (themePickerOpen) showThemePicker()
         if (vm.wallpaperEdit != null) resumeWallpaperEditor()
         if (oldScroll > 0)

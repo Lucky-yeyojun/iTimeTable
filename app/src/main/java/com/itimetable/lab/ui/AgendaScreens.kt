@@ -273,7 +273,7 @@ internal fun MainActivity.showAgendaEditor() {
     (sheet as? GuardedBottomSheetDialog)?.hasUnsavedChanges = {
         vm.repository.gson.toJson(d) != originalDraft
     }
-    body.setBackgroundColor(pageColor())
+    if (!glassEnabled()) body.setBackgroundColor(pageColor())
     val scroll =
         InsetScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -309,12 +309,12 @@ internal fun MainActivity.showAgendaEditor() {
     bind = {
         val oldY = scroll.scrollY
         form.removeAllViews()
-        val name = form.setting("").apply { removeAllViews() }
+        val name = form.setting("").apply { removeAllViews(); setPadding(dp(14), 0, dp(14), 0) }
         name.addView(
             EditText(this).apply {
                 contentDescription = "日程名称"
                 hint = tr("输入日程名称")
-                textSize = 19f
+                textSize = 16f
                 setTextColor(ink(0xff202128.toInt()))
                 background = null
                 setSingleLine()
@@ -347,7 +347,7 @@ internal fun MainActivity.showAgendaEditor() {
         }
         for (start in listOf(true, false)) {
             val title = if (start) "开始" else "结束"
-            val row = form.setting(title)
+            val row = form.setting(title).apply { setPadding(paddingLeft, dp(2), paddingRight, dp(2)) }
             val date = LocalDate.parse(if (start) d.startDate else d.endDate)
             val pill =
                 datePill(date, "$title 日期选择") { chosen ->
@@ -372,12 +372,11 @@ internal fun MainActivity.showAgendaEditor() {
                 controls.addView(
                     text(if (start) d.startTime else d.endTime, 14f, IOS_ACCENT).apply {
                         gravity = Gravity.CENTER
-                        setPadding(dp(11), dp(9), dp(11), dp(9))
-                        background =
-                            rounded(
-                                if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(),
-                                dp(18).toFloat(),
-                            )
+                        minHeight = dp(48)
+                        background = android.graphics.drawable.InsetDrawable(
+                            rounded(if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(), dp(11).toFloat()),
+                            0, dp(8), 0, dp(8))
+                        setPadding(dp(10), 0, dp(10), 0)
                         contentDescription = "$title 时间选择"
                         setOnClickListener {
                             pickTime(if (start) d.startTime else d.endTime) { value ->

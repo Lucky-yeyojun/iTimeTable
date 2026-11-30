@@ -18,7 +18,7 @@ internal fun MainActivity.choiceMenu(
     datePopover?.dismiss()
     val width = minOf(dp(272), resources.displayMetrics.widthPixels - dp(32))
     val panel: FrameLayout =
-        if (glassEnabled()) GlassPanel(this, glassScene, 18)
+        if (glassEnabled()) surfacePanel(glassScene, 18)
         else
             FrameLayout(this).apply {
                 background =
@@ -150,7 +150,10 @@ internal fun MainActivity.compactOption(
             }
         )
         addView(
-            ImageView(this@compactOption).apply { setImageResource(R.drawable.ic_choice_chevrons) },
+            ImageView(this@compactOption).apply {
+                setImageResource(R.drawable.ic_choice_chevrons)
+                imageTintList = android.content.res.ColorStateList.valueOf(ink(0xff77767f.toInt()))
+            },
             LinearLayout.LayoutParams(dp(18), dp(20)).apply { marginStart = dp(5) },
         )
         setOnClickListener { choose(this) }

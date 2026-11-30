@@ -249,8 +249,7 @@ internal fun MainActivity.showIntro() {
         )
     fun show(i: Int) {
         val pair = pages[i]
-        com.google.android.material.dialog
-            .MaterialAlertDialogBuilder(this)
+        LabDialogBuilder(this)
             .setTitle(pair.first)
             .setMessage(pair.second)
             .setNegativeButton("跳过", null)

@@ -2,7 +2,6 @@ package com.itimetable.lab.ui
 
 import android.view.*
 import android.widget.*
-import com.itimetable.lab.R
 
 /** Fixed-title page chrome from the first 2.0.0 source, 821bd95. */
 internal fun MainActivity.classicInsetPage(
@@ -31,22 +30,7 @@ internal fun MainActivity.classicInsetPage(
             },
             FrameLayout.LayoutParams(-1, dp(22), Gravity.TOP).apply { topMargin = dp(31) },
         )
-    val back =
-        if (glassEnabled())
-            GlassPanel(this, glassScene, 24).apply {
-                addView(
-                    icon(R.drawable.ic_arrow_back_black_24, "返回") { back() }
-                        .apply { background = null },
-                    FrameLayout.LayoutParams(-1, -1),
-                )
-            }
-        else
-            FrameLayout(this).apply {
-                addView(
-                    icon(R.drawable.ic_arrow_back_black_24, "返回") { back() },
-                    FrameLayout.LayoutParams(-1, -1),
-                )
-            }
+    val back = pageBackControl()
     header.addView(
         back,
         FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL),

@@ -209,7 +209,7 @@ class CandidateDeviceTest {
  @Test fun dirtyDraftSurvivesRecreationAndCloseCanBeCancelled(){
   ActivityScenario.launch(MainActivity::class.java).use {s->
    home(s);s.onActivity {it.newAgenda()};assertNotNull(device.wait(Until.findObject(By.text("添加日程")),7000))
-   device.findObject(By.clazz(EditText::class.java)).text="未保存的临时日程";device.pressBack();s.recreate()
+   device.wait(Until.findObject(By.desc("日程名称")),7000)!!.text="未保存的临时日程";device.pressBack();s.recreate()
    assertNotNull(device.wait(Until.findObject(By.text("未保存的临时日程")),10000))
    device.findObject(By.desc("关闭添加日程")).click();assertNotNull(device.wait(Until.findObject(By.text("放弃本次编辑？")),3000));device.findObject(By.text("继续编辑")).click()
    assertNotNull(device.wait(Until.findObject(By.text("未保存的临时日程")),3000));shot("07-preserved-draft")

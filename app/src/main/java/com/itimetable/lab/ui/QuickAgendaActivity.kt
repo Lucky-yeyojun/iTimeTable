@@ -52,6 +52,8 @@ class QuickAgendaActivity : AppCompatActivity() {
         }
     }
 
+    internal var surfaceOptions = SurfaceOptions()
+    internal var popupScene: GlassScene? = null
     private val model by viewModels<DraftModel>()
     private val gson = Gson()
     private val pickers by lazy { QuickAgendaPickers(this) }
@@ -95,13 +97,19 @@ class QuickAgendaActivity : AppCompatActivity() {
                     else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
                 }
             if (delegate.localNightMode != mode) delegate.localNightMode = mode
+            surfaceOptions =
+                SurfaceOptions(
+                    snapshot.settings["liquidGlass"] != "false",
+                    snapshot.settings["reduceTransparency"] == "true",
+                    snapshot.settings["reduceMotion"] == "true",
+                )
             val tags = snapshot.agendaTags
             if (isFinishing) return@launch
             val d = model.draft!!
-            val body = column().apply { setPadding(dp(20), dp(12), dp(20), dp(18)) }
+            val body = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
             val header = row()
             header.addView(
-                text("新建日程", 21f, Color.BLACK, true),
+                text("新建日程", 18f, Color.BLACK, true).apply { gravity = Gravity.CENTER_VERTICAL },
                 LinearLayout.LayoutParams(0, dp(48), 1f),
             )
             header.addView(
@@ -113,64 +121,133 @@ class QuickAgendaActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(dp(52), dp(48)),
             )
             body.addView(header)
-            val (titleBox, title) = input("日程名称", d.title)
-            title.contentDescription = "日程名称"
+            val gap = dp(12)
+            fun group(tagName: String): LinearLayout =
+                column().apply {
+                    tag = tagName
+                    background =
+                        rounded(
+                            if (darkTheme()) 0xff25262d.toInt() else Color.WHITE,
+                            dp(16).toFloat(),
+                        )
+                    body.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+                }
+            fun divider(parent: LinearLayout) {
+                parent.addView(
+                    View(this@QuickAgendaActivity).apply {
+                        setBackgroundColor(
+                            if (darkTheme()) 0xff3b3d46.toInt() else 0xffe7e8ed.toInt()
+                        )
+                    },
+                    LinearLayout.LayoutParams(-1, 1).apply { setMargins(dp(12), 0, dp(12), 0) },
+                )
+            }
+            val fields = group("quick_fields")
+            fun field(hintText: String, description: String, value: String, size: Float): EditText =
+                EditText(this@QuickAgendaActivity).apply {
+                    hint = tr(hintText)
+                    contentDescription = description
+                    setText(value)
+                    textSize = size
+                    setTextColor(ink(0xff202128.toInt()))
+                    setHintTextColor(ink(0xff77767f.toInt()))
+                    background = null
+                    setSingleLine(true)
+                    setPadding(dp(12), 0, dp(12), 0)
+                    fields.addView(this, LinearLayout.LayoutParams(-1, dp(48)))
+                }
+            val title = field("日程名称", "日程名称", d.title, 15.5f)
+            title.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
             title.doAfterTextChanged { d.title = it.toString() }
-            body.addView(titleBox)
-            val (locationBox, location) = input("位置（选填）", d.location)
-            location.contentDescription = "日程位置"
+            divider(fields)
+            val location = field("位置（选填）", "日程位置", d.location, 14f)
+            location.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             location.doAfterTextChanged { d.location = it.toString() }
-            body.addView(locationBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            location.setOnEditorActionListener { _, _, _ ->
+                location.clearFocus()
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    .hideSoftInputFromWindow(location.windowToken, 0)
+                true
+            }
             fun option(
                 parent: LinearLayout,
                 name: String,
                 value: () -> String,
                 choose: (TextView) -> Unit,
             ): TextView {
-                return text(rowLabel(name, value()), 15f).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    contentDescription = name
-                    setPadding(dp(8), 0, dp(8), 0)
-                    setOnClickListener { choose(this) }
-                    parent.addView(this, LinearLayout.LayoutParams(-1, dp(46)))
-                }
+                if (parent.childCount > 0) divider(parent)
+                val label =
+                    text(value(), 13.5f, ink(0xff61636e.toInt())).apply {
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        maxWidth = dp(160)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                parent.addView(
+                    row().apply {
+                        contentDescription = name
+                        setPadding(dp(12), 0, dp(12), 0)
+                        addView(text(name, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label)
+                        addView(
+                            text("›", 20f, ink(0xff77767f.toInt())).apply {
+                                setPadding(dp(8), 0, 0, 0)
+                            }
+                        )
+                        setOnClickListener { choose(label) }
+                    },
+                    LinearLayout.LayoutParams(-1, dp(48)),
+                )
+                return label
             }
-            val dates =
-                column().apply {
-                    background =
-                        rounded(
-                            if (darkTheme()) 0xff25262d.toInt() else Color.WHITE,
-                            dp(18).toFloat(),
-                        )
-                    setPadding(dp(12), dp(4), dp(12), dp(4))
-                }
-            fun capsule(value: String, description: String) =
-                text(value, 13f, IOS_ACCENT).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    minHeight = dp(42)
-                    background =
-                        rounded(
-                            if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(),
-                            dp(18).toFloat(),
-                        )
+            val dates = group("quick_dates")
+            fun capsule(value: String, description: String): TextView =
+                text(value, 12.5f, IOS_ACCENT).apply {
                     contentDescription = description
+                    gravity = Gravity.CENTER
+                    minHeight = dp(48)
+                    minWidth = dp(48)
+                    background =
+                        android.graphics.drawable.InsetDrawable(
+                            rounded(
+                                if (darkTheme()) 0xff3d3e47.toInt() else 0xfff0f0f4.toInt(),
+                                dp(11).toFloat(),
+                            ),
+                            0,
+                            dp(8),
+                            0,
+                            dp(8),
+                        )
+                    setPadding(dp(9), 0, dp(9), 0)
                 }
             fun bindDates() {
                 dates.removeAllViews()
+                val allDayToggle =
+                    IosToggle(this@QuickAgendaActivity).apply {
+                        contentDescription = "全天"
+                        isChecked = d.allDay
+                        onCheckedChange = { checked ->
+                            d.allDay = checked
+                            bindDates()
+                        }
+                    }
+                val allDayRow =
+                    row().apply {
+                        setPadding(dp(12), 0, dp(8), 0)
+                        addView(text("全天", 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(allDayToggle, LinearLayout.LayoutParams(dp(56), dp(48)))
+                        setOnClickListener { allDayToggle.performClick() }
+                    }
+                dates.addView(allDayRow, LinearLayout.LayoutParams(-1, dp(48)))
                 for (start in listOf(true, false)) {
-                    if (!start)
-                        dates.addView(
-                            View(this@QuickAgendaActivity).apply {
-                                setBackgroundColor(
-                                    if (darkTheme()) 0xff3c3e47.toInt() else 0xffe7e8ec.toInt()
-                                )
-                            },
-                            LinearLayout.LayoutParams(-1, 1),
-                        )
+                    divider(dates)
                     val name = if (start) "开始" else "结束"
                     val date = LocalDate.parse(if (start) d.startDate else d.endDate)
-                    val line = row().apply { setPadding(0, dp(4), 0, dp(4)) }
+                    val line =
+                        row().apply {
+                            setPadding(dp(12), 0, dp(8), 0)
+                            minimumHeight = dp(48)
+                        }
                     line.addView(text(name, 14f), LinearLayout.LayoutParams(0, -2, 1f))
                     val controls =
                         if (resources.configuration.fontScale > 1.35f) column() else row()
@@ -189,7 +266,7 @@ class QuickAgendaActivity : AppCompatActivity() {
                             bindDates()
                         }
                     }
-                    controls.addView(datePill)
+                    controls.addView(datePill, LinearLayout.LayoutParams(-2, dp(48)))
                     if (!d.allDay) {
                         val timePill =
                             capsule(if (start) d.startTime else d.endTime, "$name" + "时间 时间选择")
@@ -215,19 +292,9 @@ class QuickAgendaActivity : AppCompatActivity() {
                     dates.addView(line, LinearLayout.LayoutParams(-1, -2))
                 }
             }
-            body.toggle("全天", d.allDay) { checked ->
-                d.allDay = checked
-                bindDates()
-            }
             bindDates()
-            body.addView(
-                dates,
-                LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(8)
-                    bottomMargin = dp(8)
-                },
-            )
-            option(body, "重复", { AgendaRules.repeats[d.repeat].orEmpty() }) { label ->
+            val options = group("quick_options")
+            option(options, "重复", { AgendaRules.repeats[d.repeat].orEmpty() }) { label ->
                 LabDialogBuilder(this@QuickAgendaActivity)
                     .setTitle("重复")
                     .setSingleChoiceItems(
@@ -235,12 +302,13 @@ class QuickAgendaActivity : AppCompatActivity() {
                         AgendaRules.repeats.keys.indexOf(d.repeat),
                     ) { dialog, n ->
                         d.repeat = AgendaRules.repeats.keys.elementAt(n)
-                        label.text = rowLabel("重复", AgendaRules.repeats[d.repeat].orEmpty())
+                        label.text = AgendaRules.repeats[d.repeat].orEmpty()
                         dialog.dismiss()
                     }
                     .show()
             }
-            option(body, "分类", { tags.firstOrNull { it.id == d.tagId }?.name ?: "无分类" }) { label ->
+            option(options, "分类", { tags.firstOrNull { it.id == d.tagId }?.name ?: "无分类" }) { label
+                ->
                 LabDialogBuilder(this@QuickAgendaActivity)
                     .setTitle("分类")
                     .setSingleChoiceItems(
@@ -248,7 +316,7 @@ class QuickAgendaActivity : AppCompatActivity() {
                         tags.indexOfFirst { it.id == d.tagId } + 1,
                     ) { dialog, n ->
                         d.tagId = tags.getOrNull(n - 1)?.id
-                        label.text = rowLabel("分类", tags.getOrNull(n - 1)?.name ?: "无分类")
+                        label.text = tags.getOrNull(n - 1)?.name ?: "无分类"
                         dialog.dismiss()
                     }
                     .show()
@@ -260,17 +328,17 @@ class QuickAgendaActivity : AppCompatActivity() {
                 }
             val panel =
                 column().apply {
-                    background = rounded(pageColor(), dp(26).toFloat())
                     addView(
                         InsetScrollView(this@QuickAgendaActivity).apply { addView(body) },
                         LinearLayout.LayoutParams(-1, 0, 1f),
                     )
                     addView(
                         column().apply {
-                            setPadding(dp(20), dp(8), dp(20), dp(18))
+                            setPadding(dp(16), dp(4), dp(16), dp(12))
                             addView(errorText)
                             save =
                                 button("添加日程") {
+                                    save.actionTick()
                                     model.failure.value = null
                                     model.save(application as LabApplication)
                                 }
@@ -278,10 +346,40 @@ class QuickAgendaActivity : AppCompatActivity() {
                         }
                     )
                 }
+            localizeTree(panel)
             val metrics = resources.displayMetrics
-            val height = minOf(dp(664), (metrics.heightPixels * .82f).toInt())
-            setContentView(panel, android.view.ViewGroup.LayoutParams(-1, height))
-            window.setLayout(minOf(dp(420), metrics.widthPixels - dp(32)), -2)
+            val editorWidth = minOf(dp(420), metrics.widthPixels - dp(32))
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(editorWidth, View.MeasureSpec.EXACTLY)
+            val freeSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            body.measure(widthSpec, freeSpec)
+            panel.getChildAt(1).measure(widthSpec, freeSpec)
+            val naturalHeight = body.measuredHeight + panel.getChildAt(1).measuredHeight
+            val height = minOf(naturalHeight, (metrics.heightPixels * .82f).toInt())
+            val scene =
+                GlassScene(this@QuickAgendaActivity, panel).apply {
+                    configure(
+                        surfaceOptions.enabled,
+                        surfaceOptions.opaque,
+                        surfaceOptions.reducedMotion,
+                    )
+                }
+            popupScene = scene
+            setContentView(scene, android.view.ViewGroup.LayoutParams(-1, height))
+            applyWindowSurface(window, surfaceOptions)
+            window.setLayout(editorWidth, -2)
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scene) { _, insets ->
+                val occupied =
+                    insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.ime() or
+                            androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    )
+                val available = metrics.heightPixels - occupied.top - occupied.bottom - dp(24)
+                val bounded = minOf(height, available.coerceAtLeast(dp(220)))
+                if (scene.layoutParams.height != bounded)
+                    scene.layoutParams = scene.layoutParams.apply { this.height = bounded }
+                insets
+            }
+            androidx.core.view.ViewCompat.requestApplyInsets(scene)
             window.setGravity(Gravity.CENTER)
             lifecycleScope.launch {
                 model.saving.collect { busy ->
@@ -305,9 +403,6 @@ class QuickAgendaActivity : AppCompatActivity() {
             }
         }
     }
-
-    private fun rowLabel(name: String, value: String) =
-        getString(R.string.quick_agenda_row, name, value)
 
     private fun dismissEditor() {
         if (pickers.dismiss()) return

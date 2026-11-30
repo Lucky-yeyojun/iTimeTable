@@ -14,7 +14,7 @@ class WidgetRecoveryProbeTest {
     @Test
     fun restoreExplicitlyConfirmedPreferences() = runBlocking {
         val args = InstrumentationRegistry.getArguments()
-        check(args.getString("confirmWidgetPreferences") == "true")
+        org.junit.Assume.assumeTrue(args.getString("confirmWidgetPreferences") == "true")
         val theme =
             when (args.getString("confirmedTheme")) {
                 "light" -> "浅色"

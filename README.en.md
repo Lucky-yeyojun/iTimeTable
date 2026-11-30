@@ -38,7 +38,9 @@ iTimeTable brings your courses, daily plans and reminders together in a clean An
 - **Plan your day.** All-day, multi-day and recurring events, colored categories, completion history and undo.
 - **Match your school hours.** Set lesson lengths, short and long breaks, lunch and afternoon rest, with a daily preview.
 - **Import in several ways.** School webpages, Excel / CSV templates, HTML, backups and share codes. Switch the school browser between desktop and mobile layouts.
-- **Keep your timetable on the home screen.** Today and weekly widgets for courses and events; scroll and change weeks in the weekly timetable.
+- **Optional intelligence.** Use your own DeepSeek API Key to organize webpages, screenshots, text and spreadsheets. Review before importing, complete missing details later, ask about courses or free time, and confirm event drafts before saving.
+- **Find settings quickly.** Search for appearance, breaks, reminders or widgets and open the matching page.
+- **Keep your timetable on the home screen.** Today and weekly widgets for courses and events; scroll and change weeks in the weekly timetable. Day agenda widgets can browse dates, create events on the desktop and optionally show completed items.
 - **Share and back up.** Export images, CSV, calendar files or local backups, and optionally share a chosen timetable online.
 - **Make it yours.** Customize colors, backgrounds, text and cards. Choose light, dark or the system theme.
 
@@ -52,7 +54,7 @@ iTimeTable brings your courses, daily plans and reminders together in a clean An
 
 Courses, events and preferences stay on your device by default. No advertising or analytics SDK is included, and no iTimeTable account is required.
 
-Viewing, editing, ordinary local imports, reminders and widgets work offline. School webpages and optional online sharing need a connection. Online sharing sends the chosen timetable after confirmation. System backup, notifications and background reminders depend on device settings. See [privacy and data boundaries](docs/PRIVACY.md).
+Viewing, editing, ordinary local imports, reminders and widgets work offline. School webpages, optional online sharing and optional AI features need a connection. AI requires your own API Key and upload consent; service charges are paid through your provider account. Online sharing sends the chosen timetable after confirmation. System backup, notifications and background reminders depend on device settings. See [privacy and data boundaries](docs/PRIVACY.md).
 
 ## Community and license
 
