@@ -15,7 +15,7 @@ For an explicitly requested Classic/Current comparison release, upload both sign
 
 GitHub already supplies source archives from the tag. Do not upload a duplicate source ZIP or attach internal release guides, verification JSON, validation reports or update text files. Keep these records locally or in the relevant repository documentation.
 
-Before the pending publication batch, the latest stable release is `v1.6.3`. The user has authorized publishing the retained, reviewed 2.0 through 2.2 deliveries and updating existing descriptions to Chinese. Verify the remote release list before applying that batch; do not create duplicate releases or move existing tags. Changes to published Git history remain outside this routine publication task.
+The latest stable release is `v2.2.0`, with both Classic and Current APKs. The retained 2.0.0, 2.0.0 Build 25, 2.1.0 and 2.1.1 deliveries are published too. The eight earlier descriptions now use Chinese. Downloaded checksums were verified for the five newly published versions. Do not create duplicate releases, move existing tags or replace already published APK bytes. Changes to published Git history remain outside routine publication.
 
 ## Review before publishing
 
@@ -38,14 +38,14 @@ Real AI checks require the user to enter their Key on the device. Select `com.it
 
 ## Current publication cleanup
 
-The eight existing release pages have English titles and one APK plus one checksum file. The pending publication batch updates their user-facing notes to Chinese while preserving attachment bytes and existing tags. Previous extra assets and metadata were backed up locally. Historical naming findings are recorded separately and have not been rewritten.
+The eight earlier release pages have English titles, Chinese user-facing notes and one APK plus one checksum file. Their attachment bytes and existing tags were preserved. Previous extra assets and metadata were backed up locally. Historical naming findings are recorded separately and have not been rewritten.
 
 Reference for reader-focused organization: [LocalSend releases](https://github.com/localsend/localsend/releases).
 Official release management: [GitHub documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
 ## Current candidate
 
-The current comparison delivery is **2.2.0**, versionCode **28**, database **6**. Complete both local profile checks and both CI jobs, then integrate the existing development PR and publish the remaining reviewed versions under the user's authorization. Keep existing tags and published APK bytes unchanged.
+The current comparison delivery is **2.2.0**, versionCode **28**, database **6**. Both local profile checks and both CI jobs passed, the existing development PR was merged, and the remaining reviewed versions were published under the user's authorization. Existing tags and previously published APK bytes are unchanged.
 
 Build with `-PscrollProfile=classic` for native scrolling and fixed page chrome from the first 2.0.0 source (`821bd95`), or `-PscrollProfile=current` for the 2.1.0 scrolling and title handoff. Default: current. Both include the same desktop date capsules, compact calendar, time wheels and all 2.1.0 features. CI checks both profiles. These are replacement variants of one app: do not uninstall or clear data to compare them.
 
